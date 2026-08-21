@@ -1,0 +1,8 @@
+{
+  "reported_name": "Test phone",
+  "mac": "AA-BB-CC-DD-EE-FF",
+  "ip": "192.168.1.24",
+  "band": "5G",
+  "tx_rx_rate": "360 / 103",
+  "connected_time": "50 min"
+}

@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "BE550 Visible Client Collector",
+  "version": "0.1.0",
+  "description": "Sends a user-triggered snapshot of the visible BE550 client table to the local backend.",
+  "host_permissions": [
+    "http://192.168.1.1/webpages/*",
+    "http://127.0.0.1/*",
+    "http://localhost/*"
+  ],
+  "action": {
+    "default_title": "Odeslat viditelný seznam klientů",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://192.168.1.1/webpages/*"],
+      "js": ["parser.js", "content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
+

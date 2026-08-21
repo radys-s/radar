@@ -1,0 +1,7 @@
+{
+  "headers": ["Device Name", "IP Address", "MAC Address", "Band", "Link Rate", "RX Rate", "TX Rate", "Connected Time", "Status"],
+  "rows": [
+    ["Phone", "192.168.1.24", "AA-BB-CC-DD-EE-FF", "5 GHz", "866 Mbps", "780 Mbps", "650 Mbps", "1h 2m 3s", "Online"]
+  ]
+}
+
