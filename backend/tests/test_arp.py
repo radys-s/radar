@@ -9,14 +9,14 @@ from __future__ import annotations
 
 from app.probe.arp import Neighbour, parse_arp_table
 
-# Captured verbatim from the machine this runs on.
+# Same shape as real arp -a / arp -a output; addresses are synthetic.
 WINDOWS_TABLE = """
 Interface: 192.168.1.24 --- 0xd
   Internet Address      Physical Address      Type
-  192.168.1.1           02-00-00-00-00-01     dynamic
-  192.168.1.21          76-e8-d5-13-3f-a9     dynamic
-  192.168.1.111         8e-35-50-f2-36-49     dynamic
-  192.168.1.218         e4-54-e8-d1-9c-9e     dynamic
+  192.168.1.1           10-1a-2b-3c-4d-01     dynamic
+  192.168.1.21          10-1a-2b-3c-4d-02     dynamic
+  192.168.1.111         10-1a-2b-3c-4d-03     dynamic
+  192.168.1.218         10-1a-2b-3c-4d-04     dynamic
   192.168.1.255         ff-ff-ff-ff-ff-ff     static
   224.0.0.22            01-00-5e-00-00-16     static
   239.255.255.250       01-00-5e-7f-ff-fa     static
@@ -25,12 +25,12 @@ Interface: 192.168.1.24 --- 0xd
 CZECH_TABLE = """
 Rozhraní: 192.168.1.24 --- 0xd
   Internetová adresa    Fyzická adresa        Typ
-  192.168.1.1           02-00-00-00-00-01     dynamický
+  192.168.1.1           10-1a-2b-3c-4d-01     dynamický
   192.168.1.50          aa-bb-cc-dd-ee-ff     dynamický
 """
 
 UNIX_TABLE = """
-? (192.168.1.1) at 02:00:00:00:00:01 [ether] on wlan0
+? (192.168.1.1) at 10:1a:2b:3c:4d:01 [ether] on wlan0
 ? (192.168.1.77) at a0:b1:c2:d3:e4:f5 [ether] on wlan0
 ? (192.168.1.90) at <incomplete> on wlan0
 """
@@ -42,10 +42,10 @@ def macs(output: str) -> list[str]:
 
 def test_finds_every_real_neighbour() -> None:
     assert macs(WINDOWS_TABLE) == [
-        "02:00:00:00:00:01",
-        "76:e8:d5:13:3f:a9",
-        "8e:35:50:f2:36:49",
-        "e4:54:e8:d1:9c:9e",
+        "10:1a:2b:3c:4d:01",
+        "10:1a:2b:3c:4d:02",
+        "10:1a:2b:3c:4d:03",
+        "10:1a:2b:3c:4d:04",
     ]
 
 
@@ -61,11 +61,11 @@ def test_drops_multicast_groups() -> None:
 
 def test_reads_a_czech_table() -> None:
     """The type column is localized, so parsing must not depend on it."""
-    assert macs(CZECH_TABLE) == ["02:00:00:00:00:01", "aa:bb:cc:dd:ee:ff"]
+    assert macs(CZECH_TABLE) == ["10:1a:2b:3c:4d:01", "aa:bb:cc:dd:ee:ff"]
 
 
 def test_reads_a_unix_table_and_skips_incomplete_entries() -> None:
-    assert macs(UNIX_TABLE) == ["02:00:00:00:00:01", "a0:b1:c2:d3:e4:f5"]
+    assert macs(UNIX_TABLE) == ["10:1a:2b:3c:4d:01", "a0:b1:c2:d3:e4:f5"]
 
 
 def test_drops_an_all_zero_mac() -> None:
