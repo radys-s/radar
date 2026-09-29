@@ -142,6 +142,10 @@ Spusťte `test-all.cmd`. Aktuálně ověřeno:
 - indikátor navigace nezasahuje do rozložení aktivní položky;
 - parsování ARP tabulky včetně odfiltrování broadcastu a multicastu.
 
+## Další postup
+
+Stav projektu a plán dalších fází: [docs/ROADMAP.md](docs/ROADMAP.md).
+
 ## Struktura
 
 ```text
