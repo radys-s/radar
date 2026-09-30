@@ -19,6 +19,7 @@ async def test_app(tmp_path):
         probe_enabled=False,
         network_detection_enabled=False,
         probe_discovery_enabled=False,
+        frontend_dist_dir=tmp_path / "no-dist",
     )
     app = create_app(settings=settings)
     async with app.state.database_engine.begin() as connection:

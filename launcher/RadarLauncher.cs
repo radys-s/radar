@@ -41,7 +41,8 @@ namespace RadarLauncher
     internal sealed class LauncherForm : Form
     {
         private const string ApiUrl = "http://127.0.0.1:8000/api/v1/health";
-        private const string DashboardUrl = "http://127.0.0.1:5173";
+        private const string DevDashboardUrl = "http://127.0.0.1:5173";
+        private const string BuiltDashboardUrl = "http://127.0.0.1:8000";
 
         private readonly Label _statusLabel;
         private readonly Label _detailLabel;
@@ -133,6 +134,9 @@ namespace RadarLauncher
             string alembic = Path.Combine(backendRoot, ".venv", "Scripts", "alembic.exe");
             string setup = Path.Combine(projectRoot, "setup.cmd");
             string vite = Path.Combine(frontendRoot, "node_modules", "vite", "bin", "vite.js");
+            // A built UI is served by the API itself on one port; Vite is only a fallback.
+            bool serveBuiltUi = File.Exists(Path.Combine(frontendRoot, "dist", "index.html"));
+            string dashboardUrl = serveBuiltUi ? BuiltDashboardUrl : DevDashboardUrl;
 
             try
             {
@@ -153,7 +157,7 @@ namespace RadarLauncher
                     }
                 }
 
-                if (!File.Exists(python) || !File.Exists(alembic) || !File.Exists(vite))
+                if (!File.Exists(python) || !File.Exists(alembic) || (!serveBuiltUi && !File.Exists(vite)))
                 {
                     throw new FileNotFoundException("Chybí nainstalované součásti. Spusťte setup.cmd a zkuste Radar.exe znovu.");
                 }
@@ -190,7 +194,7 @@ namespace RadarLauncher
                     }
                 }
 
-                if (!IsUrlReady(DashboardUrl))
+                if (!serveBuiltUi && !IsUrlReady(dashboardUrl))
                 {
                     string node = FindOnPath("node.exe");
                     if (node == null) throw new FileNotFoundException("Node.js nebyl nalezen v PATH.");
@@ -203,7 +207,7 @@ namespace RadarLauncher
                         null);
                     frontendPid = _frontendProcess.Id;
 
-                    if (!await WaitForUrlAsync(DashboardUrl, _frontendProcess, TimeSpan.FromSeconds(45)))
+                    if (!await WaitForUrlAsync(dashboardUrl, _frontendProcess, TimeSpan.FromSeconds(45)))
                     {
                         throw new InvalidOperationException("Webové rozhraní se nepřipravilo v časovém limitu.");
                     }
@@ -216,7 +220,7 @@ namespace RadarLauncher
                 {
                     Process.Start(new ProcessStartInfo
                     {
-                        FileName = DashboardUrl,
+                        FileName = dashboardUrl,
                         UseShellExecute = true
                     });
                 }

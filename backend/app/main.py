@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.adapters.localization_core import LinkFingerprintLocalizationAdapter
 from app.api.auth_routes import router as auth_router
@@ -19,6 +21,8 @@ from app.ports.localization import LocalizationEnginePort
 from app.probe.agent import ProbeAgent
 from app.probe.state import ActiveNetwork
 from app.schemas.common import SCHEMA_VERSION
+
+DEFAULT_FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 
 def create_app(
@@ -81,4 +85,8 @@ def create_app(
 
     app.include_router(auth_router)
     app.include_router(router)
+    # Mounted last so every API route wins; without a build the dev server serves the UI.
+    dist = resolved_settings.frontend_dist_dir or DEFAULT_FRONTEND_DIST
+    if (dist / "index.html").is_file():
+        app.mount("/", StaticFiles(directory=dist, html=True), name="frontend")
     return app

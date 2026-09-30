@@ -12,7 +12,10 @@ $runtimeRoot = Join-Path $projectRoot ".radar-runtime"
 $python = Join-Path $backendRoot ".venv\Scripts\python.exe"
 $alembic = Join-Path $backendRoot ".venv\Scripts\alembic.exe"
 $setup = Join-Path $projectRoot "setup.cmd"
-$dashboardUrl = "http://127.0.0.1:5173"
+$distIndex = Join-Path $frontendRoot "dist\index.html"
+# With a built UI the API serves it on :8000; the Vite dev server is only a fallback.
+$serveBuiltUi = Test-Path -LiteralPath $distIndex -PathType Leaf
+$dashboardUrl = if ($serveBuiltUi) { "http://127.0.0.1:8000" } else { "http://127.0.0.1:5173" }
 $healthUrl = "http://127.0.0.1:8000/api/v1/health"
 
 function Write-Step([string] $message) {
@@ -113,7 +116,7 @@ if (-not (Wait-LocalUrl $healthUrl)) {
     throw "Backend se do časového limitu nepřipravil. Zkontrolujte .radar-runtime\backend.error.log."
 }
 
-if (-not (Test-LocalUrl $dashboardUrl)) {
+if (-not $serveBuiltUi -and -not (Test-LocalUrl $dashboardUrl)) {
     Write-Step "Spouštím webové rozhraní"
     $node = (Get-Command node.exe -ErrorAction Stop).Source
     $vite = Join-Path $frontendRoot "node_modules\vite\bin\vite.js"
@@ -127,7 +130,7 @@ if (-not (Test-LocalUrl $dashboardUrl)) {
         -workingDirectory $frontendRoot
 }
 
-if (-not (Wait-LocalUrl $dashboardUrl)) {
+if (-not $serveBuiltUi -and -not (Wait-LocalUrl $dashboardUrl)) {
     if ($frontendProcess) { Stop-Process -Id $frontendProcess.Id -Force -ErrorAction SilentlyContinue }
     if ($backendProcess) { Stop-Process -Id $backendProcess.Id -Force -ErrorAction SilentlyContinue }
     throw "Webové rozhraní se do časového limitu nepřipravilo. Zkontrolujte .radar-runtime\frontend.error.log."

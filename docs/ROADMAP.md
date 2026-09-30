@@ -22,6 +22,8 @@ měřicí bod.
 
 ## Fáze 1 — funguje na libovolné síti, zdarma
 
+**Stav: hotovo.** Reálná zkouška na druhé síti zůstává na uživateli, až bude na cestách; přesnost zatím nemá na čem ukázat reálná čísla (v databázi nejsou žádné zóny ani kalibrace).
+
 - **Profily sítí.** Tabulka `networks` klíčovaná MAC adresou brány (z
   existujícího `probe/arp.py`) + podsíť. `network_id` na zařízeních, zónách a
   kalibracích (migrace 0004). Agent každý cyklus pozná, na jaké síti je, a UI

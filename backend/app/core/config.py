@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -18,6 +19,8 @@ class Settings(BaseSettings):
         "http://localhost:8000",
     )
     chrome_extension_origin: str | None = None
+    # Built UI served by the API itself; None means the repository's frontend/dist.
+    frontend_dist_dir: Path | None = None
     chrome_extension_origin_regex: str = r"^chrome-extension://[a-p]{32}$"
     stale_after_seconds: int = 120
     localization_window_seconds: int = 120

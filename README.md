@@ -1,15 +1,17 @@
 # Radar
 
-Lokální aplikace pro přehled zařízení připojených k TP-Link Archer BE550 v2, historii měření a hrubý odhad místnosti po kalibraci.
+Lokální aplikace pro přehled zařízení na Wi-Fi síti, historii měření a hrubý odhad místnosti po kalibraci. Funguje na jakékoli síti, kde smíte měřit; router ani doplněk k němu nejsou podmínka.
 
-Router neposkytuje RSSI. Radar proto používá pásmo a viditelné Tx/Rx linkové rychlosti (`link_fingerprint_v1`). Výsledkem je pravděpodobná zóna s mírou jistoty, ne vzdálenost ani přesný bod v půdorysu.
+Routery neposkytují RSSI. Radar proto používá odezvu, její kolísání a ztráty z vlastní sondy a je-li zapojený doplněk pro TP-Link Archer BE550, i pásmo a linkové rychlosti (`link_fingerprint_v1`). Výsledkem je pravděpodobná zóna s mírou jistoty, ne vzdálenost ani přesný bod v půdorysu.
 
 ## Spuštění
 
-Dvakrát klikněte na `Radar.exe`. Spouštěč připraví databázi, zapne backend a frontend a otevře:
+Dvakrát klikněte na `Radar.exe`. Spouštěč připraví databázi, zapne jediný proces (API i webové rozhraní) a otevře:
 
-- aplikaci: http://127.0.0.1:5173
+- aplikaci: http://127.0.0.1:8000
 - API dokumentaci: http://127.0.0.1:8000/docs
+
+Rozhraní se servíruje z `frontend/dist`, které vzniká při `setup.cmd`. Po změně frontendu spusťte `npm run build` ve složce `frontend`. Bez sestaveného rozhraní se spustí vývojový server Vite na portu 5173 (`start-app.cmd`).
 
 Při úplně prvním otevření se zobrazí formulář **Vytvoření prvního admina**. Zadejte své jméno, uživatelské jméno a vlastní heslo. Žádné přednastavené admin heslo neexistuje.
 
@@ -17,7 +19,12 @@ Služby ukončíte přes `Zastavit Radar.cmd`. Opakované spuštění Radaru zac
 
 ## Jak přidat zařízení
 
-Zařízení se nepřidávají ručně. Radar je načte z viditelné tabulky klientů routeru:
+Zařízení se nepřidávají ručně. Radar je najde sám:
+
+1. **Automatické objevení (výchozí).** Radar čte ARP tabulku počítače a zařízení na potvrzené síti sám sonduje (viz níže). Nic dalšího nemusíte instalovat.
+2. **Doplněk pro router (volitelný).** Přidá pásmo a linkové rychlosti, které odhad pokojů zpřesní. Zatím podporuje jen TP-Link Archer BE550.
+
+Postup pro doplněk:
 
 1. V Chromu otevřete `chrome://extensions`.
 2. Zapněte **Režim pro vývojáře** a zvolte **Načíst rozbalené**.
@@ -27,6 +34,19 @@ Zařízení se nepřidávají ručně. Radar je načte z viditelné tabulky klie
 6. Každá viditelná MAC adresa se automaticky založí nebo aktualizuje. V aplikaci ji uvidíte v **Zařízení** a **Historie**.
 
 Doplněk čte pouze právě viditelný obsah tabulky po vašem kliknutí. Nepotřebuje přihlašovací údaje do Radaru a nemění nastavení routeru.
+
+## Sítě a souhlas
+
+Radar pozná síť podle MAC adresy výchozí brány. Zóny, měření a kalibrace patří vždy jedné síti, jiná síť tedy nikdy nesdílí cizí místnosti.
+
+- **Nová síť se nesonduje.** Dokud v horní liště nepotvrdíte „Tohle je nová síť“, Radar nepinguje ani neukládá nic; stránky zůstanou prázdné.
+- **Data z doby před sítěmi** se převezmou jen tlačítkem „Tohle je síť, na které jsem dosud měřil“, nikdy automaticky.
+- **Omezení:** výměna routeru je pro Radar nová síť. Aktivní VPN může skrýt bránu, pak se síť nerozpozná a nic se neměří.
+- Potvrdit síť může jen správce.
+
+## Přesnost
+
+Stránka **Přesnost** ověřuje odhad metodou leave-one-session-out: každé dokončené měření se posoudí modelem, který ho při učení neviděl. Ukáže úspěšnost po místnostech a matici záměn. Aby šlo něco spočítat, potřebuje každý pokoj aspoň dvě dokončená měření pořízená v různou dobu. Jinak Radar místo čísel napíše, že data nestačí.
 
 ## Záložka Dosah
 
