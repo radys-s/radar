@@ -1,5 +1,7 @@
 import type {
   AccessRequestAdminV1,
+  AccuracyReportV1,
+  ActiveNetworkV1,
   AccessRequestReceiptV1,
   AccessRequestStatusV1,
   AuthSessionV1,
@@ -12,6 +14,7 @@ import type {
   DeviceV1,
   HealthV1,
   LocationEstimateV1,
+  NetworkV1,
   UUID,
   ZoneV1,
 } from "./types";
@@ -193,6 +196,19 @@ export const api = {
       `/calibrations/sessions/${encodeURIComponent(sessionId)}/stop`,
       { method: "POST", headers: { "X-CSRF-Token": csrfToken } },
     ),
+
+  getActiveNetwork: (signal?: AbortSignal) =>
+    apiFetch<ActiveNetworkV1>("/networks/active", { signal }),
+
+  trustNetwork: (networkId: UUID, adoptLegacy: boolean, csrfToken: string) =>
+    apiFetch<NetworkV1>(`/networks/${encodeURIComponent(networkId)}/trust`, {
+      method: "POST",
+      headers: { "X-CSRF-Token": csrfToken },
+      body: JSON.stringify({ schema_version: "1.0", adopt_legacy: adoptLegacy }),
+    }),
+
+  getAccuracy: (signal?: AbortSignal) =>
+    apiFetch<AccuracyReportV1>("/accuracy", { signal }),
 
   getLocations: async (signal?: AbortSignal) =>
     unwrapCollection(

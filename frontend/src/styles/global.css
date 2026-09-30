@@ -1049,3 +1049,21 @@ input::placeholder { color: #a0a7a1; }
   }
   .range-measured span { max-width: none; }
 }
+
+/* Síť a přesnost */
+.network-banner { margin: 0 0 24px; padding: 16px 20px; display: flex; align-items: center; justify-content: space-between; gap: 20px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-raised); font-size: 13px; }
+.network-banner p { margin: 6px 0 0; color: var(--muted); line-height: 1.5; }
+.network-banner-chip { padding: 8px 14px; justify-content: flex-start; gap: 10px; width: fit-content; }
+.network-banner[data-state="untrusted"] { border-color: var(--amber); background: var(--amber-soft); }
+.network-banner[data-state="unknown"] { border-color: var(--rose); background: var(--rose-soft); }
+.network-banner-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.network-banner .network-banner-error { color: var(--rose); }
+.accuracy-panel { margin-bottom: 24px; }
+.accuracy-total { font: 730 40px/1 "Segoe UI Variable Display", "Segoe UI", sans-serif; letter-spacing: -.04em; }
+.accuracy-table { margin: 0; font-size: 13px; }
+.accuracy-table caption { padding: 14px 27px; text-align: left; color: var(--muted); font-size: 12px; }
+.accuracy-table th, .accuracy-table td { padding: 10px 27px; text-align: left; border-top: 1px solid var(--line-soft); }
+.accuracy-table td[data-correct="true"]:not([data-empty="true"]) { color: var(--green); background: var(--green-soft); font-weight: 700; }
+.accuracy-table td[data-correct="false"]:not([data-empty="true"]) { color: var(--rose); background: var(--rose-soft); font-weight: 700; }
+.accuracy-table td[data-empty="true"] { color: var(--muted-light); }
+@media (max-width: 720px) { .network-banner { flex-direction: column; align-items: stretch; } }

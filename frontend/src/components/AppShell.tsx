@@ -3,6 +3,7 @@ import { useStaticMotion } from "../motion/useStaticMotion";
 import type { ComponentType, ReactNode, SVGProps } from "react";
 import type { AuthUserV1 } from "../api/types";
 import {
+  AccuracyIcon,
   AdminIcon,
   DeviceIcon,
   GuideIcon,
@@ -14,7 +15,7 @@ import {
   SourceIcon,
 } from "./icons";
 
-export type PageId = "overview" | "devices" | "range" | "zones" | "history" | "source" | "guide" | "admin";
+export type PageId = "overview" | "devices" | "range" | "zones" | "history" | "accuracy" | "source" | "guide" | "admin";
 
 interface NavigationItem {
   id: PageId;
@@ -28,12 +29,14 @@ const baseNavigation: NavigationItem[] = [
   { id: "range", label: "Dosah", icon: RangeIcon },
   { id: "zones", label: "Zóny", icon: ZoneIcon },
   { id: "history", label: "Historie", icon: HistoryIcon },
+  { id: "accuracy", label: "Přesnost", icon: AccuracyIcon },
   { id: "source", label: "Zdroj dat", icon: SourceIcon },
   { id: "guide", label: "Návod", icon: GuideIcon },
 ];
 
 interface AppShellProps {
   activePage: PageId;
+  banner?: ReactNode;
   children: ReactNode;
   loggingOut: boolean;
   onNavigate: (page: PageId) => void;
@@ -41,7 +44,7 @@ interface AppShellProps {
   user: AuthUserV1;
 }
 
-export function AppShell({ activePage, children, loggingOut, onLogout, onNavigate, user }: AppShellProps) {
+export function AppShell({ activePage, banner, children, loggingOut, onLogout, onNavigate, user }: AppShellProps) {
   const reducedMotion = useStaticMotion();
   const navigation = user.role === "admin"
     ? [...baseNavigation, { id: "admin" as const, label: "Admin", icon: AdminIcon }]
@@ -118,6 +121,7 @@ export function AppShell({ activePage, children, loggingOut, onLogout, onNavigat
             </button>
           </div>
         </header>
+        {banner}
         {children}
       </main>
     </div>

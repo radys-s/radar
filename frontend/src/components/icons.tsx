@@ -80,6 +80,16 @@ export function RefreshIcon(props: IconProps) {
   );
 }
 
+export function AccuracyIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <circle cx="12" cy="12" r="8" stroke="currentColor" strokeWidth="1.7" />
+      <circle cx="12" cy="12" r="3.5" stroke="currentColor" strokeWidth="1.7" />
+      <path d="M12 2v3m0 14v3M2 12h3m14 0h3" stroke="currentColor" strokeLinecap="round" strokeWidth="1.7" />
+    </IconBase>
+  );
+}
+
 export function GuideIcon(props: IconProps) {
   return (
     <IconBase {...props}>

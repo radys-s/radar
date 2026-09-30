@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import type {
+  AccuracyReportV1,
+  ActiveNetworkV1,
   CapabilitiesV1,
   DeviceV1,
   HealthV1,
@@ -8,6 +10,8 @@ import type {
   ZoneV1,
 } from "../api/types";
 import { AppShell, type PageId } from "../components/AppShell";
+import { NetworkBanner } from "../components/NetworkBanner";
+import { AccuracyPage } from "../features/accuracy/AccuracyPage";
 import type { ApiResource } from "../hooks/useApiResource";
 import { DevicesPage } from "../features/devices/DevicesPage";
 import { GuidePage } from "../features/guide/GuidePage";
@@ -110,6 +114,37 @@ const capabilities: CapabilitiesV1 = {
   minimum_zones: 2, minimum_samples_per_zone: 4, calibration_window_seconds: 30,
 };
 
+const accuracy: AccuracyReportV1 = {
+  schema_version: "1.0", method: "leave_one_session_out",
+  devices: [
+    {
+      device_id: "d1", status: "evaluated", reason: null, tested: 8, correct: 7, accuracy: 0.875,
+      zones: [
+        { zone: { id: "z1", name: "Pracovna" }, tested: 4, correct: 4, accuracy: 1 },
+        { zone: { id: "z2", name: "Ložnice" }, tested: 4, correct: 3, accuracy: 0.75 },
+      ],
+      confusion: [
+        { actual_zone_id: "z1", predicted_zone_id: "z1", count: 4 },
+        { actual_zone_id: "z2", predicted_zone_id: "z2", count: 3 },
+        { actual_zone_id: "z2", predicted_zone_id: "z1", count: 1 },
+      ],
+    },
+    { device_id: "d2", status: "insufficient_data", reason: "x", tested: 0, correct: 0, accuracy: null, zones: [], confusion: [] },
+  ],
+};
+
+// ?net=untrusted / ?net=unknown shows the other banner states.
+const netParam = new URLSearchParams(window.location.search).get("net");
+const activeNetwork: ActiveNetworkV1 = {
+  schema_version: "1.0",
+  legacy_available: netParam === "untrusted",
+  network: netParam === "unknown" ? null : {
+    schema_version: "1.0", id: "n1", name: netParam === "untrusted" ? "Síť 10.90.0.1" : "Doma",
+    gateway_mac: "5c:8a:38:b3:46:a6", gateway_ip: "10.90.0.1",
+    trusted: netParam !== "untrusted", first_seen_at: iso(1000), last_seen_at: iso(1),
+  },
+};
+
 export function PreviewApp() {
   const [activePage, setActivePage] = useState<PageId>("overview");
   const reduced = useStaticMotion();
@@ -117,6 +152,9 @@ export function PreviewApp() {
   return (
     <AppShell
       activePage={activePage}
+      banner={
+        <NetworkBanner active={ready(activeNetwork)} canManage csrfToken="preview" onChanged={() => {}} />
+      }
       loggingOut={false}
       onLogout={() => {}}
       onNavigate={setActivePage}
@@ -152,6 +190,7 @@ export function PreviewApp() {
             />
           )}
           {activePage === "history" && <HistoryPage devices={ready(devices)} />}
+          {activePage === "accuracy" && <AccuracyPage accuracy={ready(accuracy)} devices={ready(devices)} />}
           {activePage === "source" && (
             <SourcePage capabilities={ready(capabilities)} health={ready(health)} />
           )}

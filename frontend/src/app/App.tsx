@@ -3,6 +3,8 @@ import { AnimatePresence, motion } from "motion/react";
 import { api, ApiError } from "../api/client";
 import type { AuthSessionV1 } from "../api/types";
 import { AppShell, type PageId } from "../components/AppShell";
+import { NetworkBanner } from "../components/NetworkBanner";
+import { AccuracyPage } from "../features/accuracy/AccuracyPage";
 import { AdminPage } from "../features/admin/AdminPage";
 import { AuthLoading, AuthPage } from "../features/auth/AuthPage";
 import { DevicesPage } from "../features/devices/DevicesPage";
@@ -27,6 +29,8 @@ const loadHealth = (signal: AbortSignal) => api.getHealth(signal);
 const loadCapabilities = (signal: AbortSignal) => api.getCapabilities(signal);
 const loadDevices = (signal: AbortSignal) => api.getDevices(signal);
 const loadLocations = (signal: AbortSignal) => api.getLocations(signal);
+const loadActiveNetwork = (signal: AbortSignal) => api.getActiveNetwork(signal);
+const loadAccuracy = (signal: AbortSignal) => api.getAccuracy(signal);
 const loadZones = (signal: AbortSignal) => api.getZones(signal);
 
 export function App() {
@@ -119,6 +123,8 @@ function AuthenticatedApp({
   const devices = useApiResource(loadDevices);
   const locations = useApiResource(loadLocations);
   const zones = useApiResource(loadZones);
+  const activeNetwork = useApiResource(loadActiveNetwork);
+  const accuracy = useApiResource(loadAccuracy);
   const navigate = useCallback((page: PageId) => {
     if (page === "admin" && session.user.role !== "admin") return;
     setActivePage(page);
@@ -126,10 +132,22 @@ function AuthenticatedApp({
   }, [session.user.role]);
   const reloadDevices = devices.reload;
   const reloadLocations = locations.reload;
+  const reloadZones = zones.reload;
+  const reloadActiveNetwork = activeNetwork.reload;
+  const reloadAccuracy = accuracy.reload;
   const refreshLiveData = useCallback(() => {
     reloadDevices();
     reloadLocations();
-  }, [reloadDevices, reloadLocations]);
+    reloadActiveNetwork();
+  }, [reloadDevices, reloadLocations, reloadActiveNetwork]);
+  // Potvrzená síť mění, co se smí zobrazit: znovu načíst vše, co je na ní závislé.
+  const reloadAfterNetworkChange = useCallback(() => {
+    reloadActiveNetwork();
+    reloadDevices();
+    reloadLocations();
+    reloadZones();
+    reloadAccuracy();
+  }, [reloadActiveNetwork, reloadDevices, reloadLocations, reloadZones, reloadAccuracy]);
 
   useLiveEvents(refreshLiveData);
 
@@ -148,6 +166,14 @@ function AuthenticatedApp({
   return (
     <AppShell
       activePage={activePage}
+      banner={
+        <NetworkBanner
+          active={activeNetwork}
+          canManage={session.user.role === "admin"}
+          csrfToken={session.csrf_token}
+          onChanged={reloadAfterNetworkChange}
+        />
+      }
       loggingOut={loggingOut}
       onLogout={() => void logout()}
       onNavigate={navigate}
@@ -189,6 +215,7 @@ function AuthenticatedApp({
         />
       )}
       {activePage === "history" && <HistoryPage devices={devices} />}
+      {activePage === "accuracy" && <AccuracyPage accuracy={accuracy} devices={devices} />}
       {activePage === "source" && (
         <SourcePage capabilities={capabilities} health={health} />
       )}

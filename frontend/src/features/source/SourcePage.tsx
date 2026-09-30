@@ -15,10 +15,13 @@ const capabilityNames: Array<[string, string]> = [
   ["mac", "MAC adresa"],
   ["ip", "IP adresa"],
   ["reported_name", "Název"],
-  ["band", "Pásmo"],
+  ["band", "Pásmo (doplněk routeru)"],
+  ["rtt_ms", "Odezva (vlastní sonda)"],
+  ["rtt_jitter_ms", "Kolísání odezvy"],
+  ["loss_ratio", "Ztráty paketů"],
   ["link_rate_mbps", "Linková rychlost"],
-  ["rx_rate_mbps", "RX rychlost"],
-  ["tx_rate_mbps", "TX rychlost"],
+  ["rx_rate_mbps", "RX rychlost (doplněk routeru)"],
+  ["tx_rate_mbps", "TX rychlost (doplněk routeru)"],
   ["connected_seconds", "Doba připojení"],
   ["active", "Aktivita"],
   ["rssi", "Síla signálu RSSI"],
@@ -29,16 +32,16 @@ export function SourcePage({ capabilities, health }: SourcePageProps) {
     <div className="page">
       <PageHeader
         eyebrow="Nastavení sběru"
-        title="Připojení routeru"
-        description="Postup pro odeslání viditelného seznamu klientů do lokálního API."
+        title="Zdroje dat"
+        description="Radar měří odezvu zařízení sám na jakékoli Wi-Fi síti. Doplněk pro router je volitelný a přidává pásmo a linkové rychlosti."
       />
 
       <div className="split-layout source-layout">
         <Reveal as="section" className="panel" aria-labelledby="workflow-title">
           <div className="panel-heading">
             <div>
-              <h2 id="workflow-title">Workflow Chrome doplňku</h2>
-              <p>Zařízení se do Radaru přidávají tímto postupem, ne ručně.</p>
+              <h2 id="workflow-title">Volitelný doplněk pro router</h2>
+              <p>Zařízení se objeví i bez něj, díky vlastní sondě. Doplněk zpřesní odhad pokojů, ale funguje jen s podporovaným routerem.</p>
             </div>
           </div>
           <ol className="workflow-list">
@@ -100,7 +103,7 @@ export function SourcePage({ capabilities, health }: SourcePageProps) {
                 </div>
                 {!value.rssi_available && (
                   <p className="inline-notice">
-                    Router neposkytuje RSSI. Hrubý odhad zóny proto po kalibraci používá pouze pásmo a rozbalené Tx/Rx linkové rychlosti.
+                    Routery neposkytují RSSI. Hrubý odhad zóny se proto po kalibraci opírá o odezvu, její kolísání a ztráty, a je-li doplněk zapojen, i o pásmo a linkové rychlosti.
                   </p>
                 )}
               </>

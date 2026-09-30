@@ -186,3 +186,52 @@ export interface AccessRequestStatusV1 {
   invite_token: string | null;
   invite_expires_at: ISODateTime | null;
 }
+
+export interface NetworkV1 {
+  schema_version: SchemaVersionV1;
+  id: UUID;
+  name: string;
+  gateway_mac: string | null;
+  gateway_ip: string | null;
+  trusted: boolean;
+  first_seen_at: ISODateTime;
+  last_seen_at: ISODateTime;
+}
+
+export interface ActiveNetworkV1 {
+  schema_version: SchemaVersionV1;
+  /** null: síť počítače se nepodařilo rozpoznat. */
+  network: NetworkV1 | null;
+  /** true, dokud existují data z doby před sítěmi, která lze přiřadit této síti. */
+  legacy_available: boolean;
+}
+
+export interface ZoneAccuracyV1 {
+  zone: LocationZoneV1;
+  tested: number;
+  correct: number;
+  accuracy: number | null;
+}
+
+export interface ConfusionCellV1 {
+  actual_zone_id: UUID;
+  predicted_zone_id: UUID | null;
+  count: number;
+}
+
+export interface DeviceAccuracyV1 {
+  device_id: UUID;
+  status: "evaluated" | "insufficient_data";
+  reason: string | null;
+  tested: number;
+  correct: number;
+  accuracy: number | null;
+  zones: ZoneAccuracyV1[];
+  confusion: ConfusionCellV1[];
+}
+
+export interface AccuracyReportV1 {
+  schema_version: SchemaVersionV1;
+  method: "leave_one_session_out";
+  devices: DeviceAccuracyV1[];
+}
