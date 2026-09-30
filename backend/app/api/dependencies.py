@@ -9,7 +9,7 @@ from typing import Annotated
 from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import AuthenticationError, AuthorizationError
+from app.core.errors import AuthenticationError, AuthorizationError, ConflictError
 from app.services.auth import AuthContext, AuthService
 
 
@@ -24,6 +24,30 @@ async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
 
 
 SessionDependency = Annotated[AsyncSession, Depends(get_session)]
+
+
+def current_network_id(request: Request) -> str | None:
+    """The network being measured, or None when there is none to show.
+
+    None covers both "network not recognised" and "recognised but not yet
+    confirmed as the user's own" - in either case there is no data to serve.
+    """
+    return request.app.state.active_network.usable_id
+
+
+NetworkIdDependency = Annotated[str | None, Depends(current_network_id)]
+
+
+def require_network_id(request: Request) -> str:
+    network_id = current_network_id(request)
+    if network_id is None:
+        raise ConflictError(
+            "no trusted network is active; confirm the current network in Radar first"
+        )
+    return network_id
+
+
+RequiredNetworkDependency = Annotated[str, Depends(require_network_id)]
 
 
 def validate_request_origin(request: Request) -> None:

@@ -33,8 +33,9 @@ class CalibrationService:
     minimum_samples_per_session = 4
     calibration_window_seconds = 30
 
-    def __init__(self, session: AsyncSession, events: EventBroker) -> None:
+    def __init__(self, session: AsyncSession, events: EventBroker, network_id: str) -> None:
         self.session = session
+        self.network_id = network_id
         self.events = events
         self.calibrations = CalibrationRepository(session)
         self.devices = DeviceRepository(session)
@@ -43,12 +44,17 @@ class CalibrationService:
     async def start(self, payload: CalibrationSessionCreate) -> CalibrationSessionRead:
         device_id = str(payload.device_id)
         zone_id = str(payload.zone_id)
-        if await self.devices.get(device_id) is None:
+        if await self.devices.get_in_network(device_id, self.network_id) is None:
             raise NotFoundError("device not found")
-        if await self.zones.get(zone_id) is None:
+        zone = await self.zones.get(zone_id)
+        if zone is None or zone.network_id != self.network_id:
             raise NotFoundError("zone not found")
         if await self.calibrations.get_active_for_device(device_id) is not None:
-            raise ConflictError("device already has an active calibration session")
+            # Uniqueness is per device, not per network, so a session left running
+            # on another network also blocks this one - say so instead of hiding it.
+            raise ConflictError(
+                "device already has an active calibration session, possibly on another network"
+            )
         calibration = await self.calibrations.create(device_id=device_id, zone_id=zone_id)
         await self.session.commit()
         self.events.publish("calibration.started", {"session_id": calibration.id})
@@ -56,7 +62,8 @@ class CalibrationService:
 
     async def stop(self, session_id: str) -> CalibrationSessionRead:
         calibration = await self.calibrations.get(session_id)
-        if calibration is None:
+        zone = await self.zones.get(calibration.zone_id) if calibration is not None else None
+        if calibration is None or zone is None or zone.network_id != self.network_id:
             raise NotFoundError("calibration session not found")
         if calibration.status != "active":
             raise ConflictError("calibration session is not active")
@@ -70,9 +77,9 @@ class CalibrationService:
             window_sample_count = sum(timestamp.timestamp() >= window_start for timestamp in timestamps)
         if window_sample_count < self.minimum_samples_per_session:
             raise ValidationError(
-                f"calibration session requires at least {self.minimum_samples_per_session} real snapshots "
-                f"with visible link rates within {self.calibration_window_seconds} seconds; "
-                "expand the target device detail in the BE550 client table"
+                f"calibration session requires at least {self.minimum_samples_per_session} measurements "
+                f"(link rates or round-trip times) within {self.calibration_window_seconds} seconds; "
+                "keep the device connected to this network and let the measurement run a little longer"
             )
         calibration.status = "completed"
         calibration.stopped_at = utc_now()
@@ -84,11 +91,11 @@ class CalibrationService:
         return await self._read(calibration)
 
     async def list_sessions(self, device_id: str | None = None) -> list[CalibrationSessionRead]:
-        if device_id is not None and await self.devices.get(device_id) is None:
+        if device_id is not None and await self.devices.get_in_network(device_id, self.network_id) is None:
             raise NotFoundError("device not found")
         return [
             await self._read(calibration)
-            for calibration in await self.calibrations.list_sessions(device_id)
+            for calibration in await self.calibrations.list_sessions(self.network_id, device_id)
         ]
 
     async def _read(self, calibration) -> CalibrationSessionRead:

@@ -7,7 +7,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import NotFoundError
 from app.core.time import ensure_utc, utc_now
-from app.db.models import Device
 from app.ports.localization import (
     CalibrationWindow,
     FingerprintMeasurement,
@@ -15,7 +14,7 @@ from app.ports.localization import (
     LocalizationEnginePort,
 )
 from app.repositories.calibrations import CalibrationRepository
-from app.repositories.snapshots import DeviceRepository, SnapshotRepository
+from app.repositories.snapshots import DeviceRepository, NetworkDevice, SnapshotRepository
 from app.localization.proximity import QualitySample, proximity
 from app.repositories.zones import ZoneRepository
 from app.schemas.locations import LocationAlternative, LocationEstimate, ZoneReference
@@ -29,6 +28,7 @@ class LocationService:
         self,
         session: AsyncSession,
         engine: LocalizationEnginePort,
+        network_id: str,
         *,
         stale_after_seconds: int,
         window_seconds: int,
@@ -38,19 +38,20 @@ class LocationService:
         self.calibrations = CalibrationRepository(session)
         self.zones = ZoneRepository(session)
         self.engine = engine
+        self.network_id = network_id
         self.stale_after_seconds = stale_after_seconds
         self.window_seconds = window_seconds
 
     async def list_estimates(self) -> list[LocationEstimate]:
-        return [await self._estimate(device) for device in await self.devices.list_all()]
+        return [await self._estimate(device) for device in await self.devices.list_for_network(self.network_id)]
 
     async def get_estimate(self, device_id: str) -> LocationEstimate:
-        device = await self.devices.get(device_id)
+        device = await self.devices.get_in_network(device_id, self.network_id)
         if device is None:
             raise NotFoundError("device not found")
         return await self._estimate(device)
 
-    async def _estimate(self, device: Device) -> LocationEstimate:
+    async def _estimate(self, device: NetworkDevice) -> LocationEstimate:
         last_seen_at = ensure_utc(device.last_seen_at)
         evaluated_at = utc_now()
         if evaluated_at - last_seen_at > timedelta(seconds=self.stale_after_seconds):
@@ -59,6 +60,7 @@ class LocationService:
         # here are exactly the rows the extractor will keep.
         observations = await self.snapshots.window_for_device(
             device.id,
+            self.network_id,
             last_seen_at - timedelta(seconds=self.window_seconds),
         )
         estimated_proximity = proximity(
@@ -66,12 +68,12 @@ class LocationService:
             [
                 self._quality(row)
                 for row in await self.snapshots.history_for_device(
-                    device.id, PROXIMITY_HISTORY_LIMIT
+                    device.id, self.network_id, PROXIMITY_HISTORY_LIMIT
                 )
             ],
         )
 
-        if await self.calibrations.completed_zone_count(device.id) < 2:
+        if await self.calibrations.completed_zone_count(device.id, self.network_id) < 2:
             return self._unavailable(
                 device.id,
                 "unknown",
@@ -83,7 +85,7 @@ class LocationService:
         current_measurements = tuple(self._measurement(observation) for observation in observations)
 
         grouped_rows: dict[tuple[str, str], list[tuple[object, str]]] = defaultdict(list)
-        for session_id, zone_id, sample, source_id in await self.calibrations.completed_windows_for_device(device.id):
+        for session_id, zone_id, sample, source_id in await self.calibrations.completed_windows_for_device(device.id, self.network_id):
             grouped_rows[(session_id, zone_id)].append((sample, source_id))
         calibration_windows = tuple(
             CalibrationWindow(

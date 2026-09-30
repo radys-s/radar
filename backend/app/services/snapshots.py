@@ -19,7 +19,7 @@ class SnapshotService:
         self.snapshots = SnapshotRepository(session)
         self.calibrations = CalibrationRepository(session)
 
-    async def ingest(self, payload: SnapshotCreate) -> SnapshotCreated:
+    async def ingest(self, payload: SnapshotCreate, network_id: str) -> SnapshotCreated:
         source = await self.sources.get_by_key(payload.source.source_key)
         if source is not None and source.kind != payload.source.kind:
             raise ConflictError("source_key is already registered with a different kind")
@@ -56,6 +56,7 @@ class SnapshotService:
                     snapshot_batch_id=batch.id,
                     source_id=source.id,
                     device_id=device.id,
+                    network_id=network_id,
                     captured_at=payload.captured_at,
                     ip=client.ip,
                     reported_name=client.reported_name,
@@ -69,7 +70,7 @@ class SnapshotService:
                     rtt_jitter_ms=client.rtt_jitter_ms,
                     loss_ratio=client.loss_ratio,
                 )
-                active_session = await self.calibrations.get_active_for_device(device.id)
+                active_session = await self.calibrations.get_active_for_device(device.id, network_id)
                 if active_session is not None:
                     await self.calibrations.add_sample_from_observation(active_session, observation)
             await self.session.commit()

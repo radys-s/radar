@@ -1,16 +1,18 @@
 """Background probe loop that keeps link measurements alive.
 
 Runs inside the backend process, so it starts and stops with Radar itself and
-needs neither authentication nor an HTTP round trip. Every cycle it pings the
-devices the router has recently reported and feeds the results back in as an
-ordinary snapshot, which means a running calibration session picks them up
-through the same path router snapshots already use.
+needs neither authentication nor an HTTP round trip. Every cycle it first works
+out which network the computer is on, and measures only if the user has
+confirmed that network is theirs. It then pings the devices seen there and feeds
+the results back in as an ordinary snapshot, which means a running calibration
+session picks them up through the same path router snapshots already use.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Awaitable, Callable
 from datetime import timedelta
 from uuid import uuid4
 
@@ -20,13 +22,16 @@ from app.core.config import Settings
 from app.core.time import ensure_utc, utc_now
 from app.events import EventBroker
 from app.probe.arp import discover
+from app.probe.network import DetectedNetwork, detect_network
 from app.probe.ping import PingResult, ping_host
+from app.probe.state import ActiveNetwork
 from app.repositories.snapshots import DeviceRepository, SnapshotRepository
 from app.schemas.snapshots import (
     ClientObservationInput,
     SnapshotCreate,
     SnapshotSourceInput,
 )
+from app.services.networks import NetworkService
 from app.services.snapshots import SnapshotService
 
 logger = logging.getLogger(__name__)
@@ -41,14 +46,20 @@ class ProbeAgent:
         session_factory: async_sessionmaker,
         events: EventBroker,
         settings: Settings,
+        *,
+        state: ActiveNetwork | None = None,
+        detect: Callable[[], Awaitable[DetectedNetwork | None]] = detect_network,
     ) -> None:
         self._session_factory = session_factory
         self._events = events
         self._settings = settings
+        self._state = state if state is not None else ActiveNetwork()
+        self._detect = detect
         self._task: asyncio.Task | None = None
 
     def start(self) -> None:
-        if not self._settings.probe_enabled or self._task is not None:
+        settings = self._settings
+        if self._task is not None or not (settings.probe_enabled or settings.network_detection_enabled):
             return
         self._task = asyncio.create_task(self._run(), name="radar-probe-agent")
 
@@ -74,20 +85,44 @@ class ProbeAgent:
                 logger.exception("probe cycle failed")
             await asyncio.sleep(self._settings.probe_interval_seconds)
 
-    async def targets(self) -> list[tuple[str, str]]:
-        """Everything worth pinging: devices already known to Radar, plus any
-        neighbour the operating system has seen that Radar has not."""
+    async def refresh_network(self) -> str | None:
+        """Work out which network we are on and publish it to the rest of the app.
+
+        Returns the network's id only when it may be measured. An unrecognised
+        network or one the user has not confirmed yields None, and nothing is
+        pinged or stored for it.
+        """
+        detected = await self._detect()
+        before = (self._state.network_id, self._state.trusted)
+        if detected is None:
+            self._state.network_id = None
+            self._state.trusted = False
+        else:
+            async with self._session_factory() as session:
+                network = await NetworkService(session, self._events).observe(detected)
+                self._state.network_id = network.id
+                self._state.trusted = network.trusted
+        if before != (self._state.network_id, self._state.trusted):
+            self._events.publish(
+                "network.changed",
+                {"network_id": self._state.network_id, "trusted": self._state.trusted},
+            )
+        return self._state.usable_id
+
+    async def targets(self, network_id: str) -> list[tuple[str, str]]:
+        """Everything worth pinging on `network_id`: devices already known there,
+        plus any neighbour the operating system has seen that Radar has not."""
         horizon = utc_now() - timedelta(seconds=self._settings.stale_after_seconds)
         found: list[tuple[str, str]] = []
         seen: set[str] = set()
 
         async with self._session_factory() as session:
-            devices = await DeviceRepository(session).list_all()
+            devices = await DeviceRepository(session).list_for_network(network_id)
             snapshots = SnapshotRepository(session)
             for device in devices:
                 if ensure_utc(device.last_seen_at) < horizon:
                     continue
-                observation = await snapshots.latest_for_device(device.id)
+                observation = await snapshots.latest_for_device(device.id, network_id)
                 if observation is not None and observation.ip:
                     found.append((device.mac, observation.ip))
                     seen.add(device.mac)
@@ -103,8 +138,18 @@ class ProbeAgent:
         return found
 
     async def run_once(self) -> int:
+        """One full cycle: identify the network, then measure it if trusted."""
+        if self._settings.network_detection_enabled:
+            network_id = await self.refresh_network()
+        else:
+            network_id = self._state.usable_id
+        if network_id is None or not self._settings.probe_enabled:
+            return 0
+        return await self.probe_network(network_id)
+
+    async def probe_network(self, network_id: str) -> int:
         """Probe every reachable target once; returns how many were recorded."""
-        targets = await self.targets()
+        targets = await self.targets(network_id)
         if not targets:
             return 0
 
@@ -161,5 +206,5 @@ class ProbeAgent:
             clients=clients,
         )
         async with self._session_factory() as session:
-            await SnapshotService(session, self._events).ingest(payload)
+            await SnapshotService(session, self._events).ingest(payload, network_id)
         return len(clients)

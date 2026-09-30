@@ -209,7 +209,7 @@ async def test_calibration_rejects_snapshots_without_visible_link_rates(api_clie
 
     stopped = await api_client.post(f"/api/v1/calibrations/sessions/{session_id}/stop")
     assert stopped.status_code == 422
-    assert "expand the target device detail" in stopped.json()["detail"]
+    assert "requires at least 4 measurements" in stopped.json()["detail"]
 
 
 @pytest.mark.asyncio

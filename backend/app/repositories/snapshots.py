@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
+from datetime import datetime
+
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,6 +22,18 @@ class SourceRepository:
         self.session.add(source)
         await self.session.flush()
         return source
+
+
+@dataclass(frozen=True, slots=True)
+class NetworkDevice:
+    """A device as seen from one network - plain data, so nobody can mutate the
+    ORM row by accident while holding a per-network view of it."""
+
+    id: str
+    mac: str
+    reported_name: str | None
+    first_seen_at: datetime
+    last_seen_at: datetime
 
 
 class DeviceRepository:
@@ -60,6 +75,44 @@ class DeviceRepository:
         result = await self.session.scalars(select(Device).order_by(Device.last_seen_at.desc()))
         return list(result)
 
+    async def list_for_network(
+        self, network_id: str, *, device_id: str | None = None
+    ) -> list[NetworkDevice]:
+        """Devices with at least one observation on `network_id`.
+
+        Seen-times are computed from that network's own observations. A device's
+        global `last_seen_at` would make a phone seen at home this morning look
+        freshly present on every other network.
+        """
+        statement = (
+            select(
+                Device,
+                func.min(Observation.captured_at),
+                func.max(Observation.captured_at),
+            )
+            .join(Observation, Observation.device_id == Device.id)
+            .where(Observation.network_id == network_id)
+            .group_by(Device.id)
+            .order_by(func.max(Observation.captured_at).desc())
+        )
+        if device_id is not None:
+            statement = statement.where(Device.id == device_id)
+        rows = await self.session.execute(statement)
+        return [
+            NetworkDevice(
+                id=device.id,
+                mac=device.mac,
+                reported_name=device.reported_name,
+                first_seen_at=first,
+                last_seen_at=last,
+            )
+            for device, first, last in rows.all()
+        ]
+
+    async def get_in_network(self, device_id: str, network_id: str) -> NetworkDevice | None:
+        found = await self.list_for_network(network_id, device_id=device_id)
+        return found[0] if found else None
+
 
 class SnapshotRepository:
     def __init__(self, session: AsyncSession) -> None:
@@ -97,28 +150,33 @@ class SnapshotRepository:
         await self.session.flush()
         return observation
 
-    async def latest_for_device(self, device_id: str) -> Observation | None:
+    async def latest_for_device(self, device_id: str, network_id: str) -> Observation | None:
         return await self.session.scalar(
             select(Observation)
-            .where(Observation.device_id == device_id)
+            .where(Observation.device_id == device_id, Observation.network_id == network_id)
             .order_by(Observation.captured_at.desc())
             .limit(1)
         )
 
-    async def history_for_device(self, device_id: str, limit: int) -> list[Observation]:
+    async def history_for_device(
+        self, device_id: str, network_id: str, limit: int
+    ) -> list[Observation]:
         result = await self.session.scalars(
             select(Observation)
-            .where(Observation.device_id == device_id)
+            .where(Observation.device_id == device_id, Observation.network_id == network_id)
             .order_by(Observation.captured_at.desc())
             .limit(limit)
         )
         return list(result)
 
-    async def window_for_device(self, device_id: str, captured_after) -> list[Observation]:
+    async def window_for_device(
+        self, device_id: str, network_id: str, captured_after
+    ) -> list[Observation]:
         result = await self.session.scalars(
             select(Observation)
             .where(
                 Observation.device_id == device_id,
+                Observation.network_id == network_id,
                 Observation.captured_at >= captured_after,
             )
             .order_by(Observation.captured_at.asc())

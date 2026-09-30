@@ -5,6 +5,7 @@ from httpx import ASGITransport, AsyncClient
 
 from app.core.config import Settings
 from app.db.base import Base
+from app.db.models import Network
 from app.main import create_app
 
 
@@ -16,11 +17,27 @@ async def test_app(tmp_path):
         stale_after_seconds=3600,
         localization_window_seconds=120,
         probe_enabled=False,
+        network_detection_enabled=False,
         probe_discovery_enabled=False,
     )
     app = create_app(settings=settings)
     async with app.state.database_engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all)
+
+    # Every request is scoped to the network the computer is on, so tests run on
+    # one that is already confirmed - the untrusted paths have their own tests.
+    async with app.state.session_factory() as session:
+        network = Network(
+            gateway_mac="aa:bb:cc:00:00:01",
+            gateway_ip="192.168.1.1",
+            name="Test network",
+            trusted=True,
+        )
+        session.add(network)
+        await session.commit()
+    app.state.active_network.network_id = network.id
+    app.state.active_network.trusted = True
+    app.state.test_network_id = network.id
 
     yield app
 

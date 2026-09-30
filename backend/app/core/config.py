@@ -36,6 +36,9 @@ class Settings(BaseSettings):
     # Reads this machine's own ARP cache so Radar sees the network without
     # waiting for a snapshot from the router UI extension.
     probe_discovery_enabled: bool = True
+    # Working out which network the computer is on is separate from pinging: it
+    # scopes everything Radar shows, so it keeps running when probing is off.
+    network_detection_enabled: bool = True
 
     @field_validator(
         "probe_interval_seconds", "probe_count", "probe_timeout_ms", "probe_concurrency"

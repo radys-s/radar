@@ -134,8 +134,9 @@ async def test_agent_skips_devices_without_a_known_address(test_app) -> None:
         test_app.state.events,
         Settings(probe_enabled=True, probe_discovery_enabled=False),
     )
-    assert await agent.targets() == []
-    assert await agent.run_once() == 0
+    network_id = test_app.state.test_network_id
+    assert await agent.targets(network_id) == []
+    assert await agent.probe_network(network_id) == 0
 
 
 @pytest.mark.asyncio
@@ -156,7 +157,7 @@ async def test_agent_adds_neighbours_the_database_does_not_know(test_app, monkey
         test_app.state.events,
         Settings(probe_enabled=True, probe_discovery_enabled=True),
     )
-    assert await agent.targets() == [
+    assert await agent.targets(test_app.state.test_network_id) == [
         ("aa:bb:cc:dd:ee:01", "192.168.1.21"),
         ("aa:bb:cc:dd:ee:02", "192.168.1.111"),
     ]
@@ -181,4 +182,6 @@ async def test_a_known_device_keeps_its_reported_address(api_client, test_app, m
         test_app.state.events,
         Settings(probe_enabled=True, probe_discovery_enabled=True, stale_after_seconds=3600),
     )
-    assert await agent.targets() == [("aa:bb:cc:dd:ee:ff", "192.168.1.20")]
+    assert await agent.targets(test_app.state.test_network_id) == [
+        ("aa:bb:cc:dd:ee:ff", "192.168.1.20")
+    ]

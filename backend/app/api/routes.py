@@ -8,6 +8,8 @@ from fastapi import APIRouter, Query, Request, WebSocket, WebSocketDisconnect, s
 
 from app.api.dependencies import (
     AdminCsrfDependency,
+    NetworkIdDependency,
+    RequiredNetworkDependency,
     SessionDependency,
     UserDependency,
     validate_snapshot_origin,
@@ -16,12 +18,14 @@ from app.core.time import utc_now
 from app.schemas.calibrations import CalibrationSessionCreate, CalibrationSessionRead
 from app.schemas.devices import DeviceHistory, DeviceRead
 from app.schemas.locations import LocationEstimate
+from app.schemas.networks import ActiveNetworkRead, NetworkRead, NetworkRename, NetworkTrust
 from app.schemas.snapshots import SnapshotCreate, SnapshotCreated
 from app.schemas.system import CapabilitiesResponse, HealthResponse
 from app.schemas.zones import ZoneCreate, ZoneRead
 from app.services.calibrations import CalibrationService
 from app.services.devices import DeviceService
 from app.services.locations import LocationService
+from app.services.networks import NetworkService
 from app.services.snapshots import SnapshotService
 from app.services.zones import ZoneService
 from app.services.auth import AuthService
@@ -71,9 +75,10 @@ async def create_snapshot(
     payload: SnapshotCreate,
     session: SessionDependency,
     request: Request,
+    network_id: RequiredNetworkDependency,
 ) -> SnapshotCreated:
     validate_snapshot_origin(request)
-    return await SnapshotService(session, request.app.state.events).ingest(payload)
+    return await SnapshotService(session, request.app.state.events).ingest(payload, network_id)
 
 
 @router.get("/devices", response_model=list[DeviceRead])
@@ -81,9 +86,13 @@ async def list_devices(
     session: SessionDependency,
     request: Request,
     _user: UserDependency,
+    network_id: NetworkIdDependency,
 ) -> list[DeviceRead]:
+    if network_id is None:
+        return []
     return await DeviceService(
         session,
+        network_id,
         stale_after_seconds=request.app.state.settings.stale_after_seconds,
     ).list_devices()
 
@@ -94,10 +103,12 @@ async def device_history(
     session: SessionDependency,
     request: Request,
     _user: UserDependency,
+    network_id: RequiredNetworkDependency,
     limit: Annotated[int, Query(ge=1, le=5000)] = 500,
 ) -> DeviceHistory:
     return await DeviceService(
         session,
+        network_id,
         stale_after_seconds=request.app.state.settings.stale_after_seconds,
     ).history(str(device_id), limit)
 
@@ -106,8 +117,11 @@ async def device_history(
 async def list_zones(
     session: SessionDependency,
     _user: UserDependency,
+    network_id: NetworkIdDependency,
 ) -> list[ZoneRead]:
-    return await ZoneService(session).list_zones()
+    if network_id is None:
+        return []
+    return await ZoneService(session, network_id).list_zones()
 
 
 @router.post("/zones", response_model=ZoneRead, status_code=status.HTTP_201_CREATED)
@@ -115,8 +129,9 @@ async def create_zone(
     payload: ZoneCreate,
     session: SessionDependency,
     _admin: AdminCsrfDependency,
+    network_id: RequiredNetworkDependency,
 ) -> ZoneRead:
-    return await ZoneService(session).create(payload)
+    return await ZoneService(session, network_id).create(payload)
 
 
 @router.post(
@@ -129,8 +144,9 @@ async def start_calibration(
     session: SessionDependency,
     request: Request,
     _admin: AdminCsrfDependency,
+    network_id: RequiredNetworkDependency,
 ) -> CalibrationSessionRead:
-    return await CalibrationService(session, request.app.state.events).start(payload)
+    return await CalibrationService(session, request.app.state.events, network_id).start(payload)
 
 
 @router.get("/calibrations/sessions", response_model=list[CalibrationSessionRead])
@@ -138,9 +154,12 @@ async def list_calibrations(
     session: SessionDependency,
     request: Request,
     _user: UserDependency,
+    network_id: NetworkIdDependency,
     device_id: UUID | None = None,
 ) -> list[CalibrationSessionRead]:
-    return await CalibrationService(session, request.app.state.events).list_sessions(
+    if network_id is None:
+        return []
+    return await CalibrationService(session, request.app.state.events, network_id).list_sessions(
         str(device_id) if device_id else None
     )
 
@@ -154,17 +173,21 @@ async def stop_calibration(
     session: SessionDependency,
     request: Request,
     _admin: AdminCsrfDependency,
+    network_id: RequiredNetworkDependency,
 ) -> CalibrationSessionRead:
-    return await CalibrationService(session, request.app.state.events).stop(
+    return await CalibrationService(session, request.app.state.events, network_id).stop(
         str(calibration_session_id)
     )
 
 
-def location_service(session: AsyncSession, request: Request) -> LocationService:
+def location_service(
+    session: AsyncSession, request: Request, network_id: str
+) -> LocationService:
     settings = request.app.state.settings
     return LocationService(
         session,
         request.app.state.localization_engine,
+        network_id,
         stale_after_seconds=settings.stale_after_seconds,
         window_seconds=settings.localization_window_seconds,
     )
@@ -175,8 +198,11 @@ async def list_locations(
     session: SessionDependency,
     request: Request,
     _user: UserDependency,
+    network_id: NetworkIdDependency,
 ) -> list[LocationEstimate]:
-    return await location_service(session, request).list_estimates()
+    if network_id is None:
+        return []
+    return await location_service(session, request, network_id).list_estimates()
 
 
 @router.get("/locations/{device_id}", response_model=LocationEstimate)
@@ -185,8 +211,61 @@ async def current_location(
     session: SessionDependency,
     request: Request,
     _user: UserDependency,
+    network_id: RequiredNetworkDependency,
 ) -> LocationEstimate:
-    return await location_service(session, request).get_estimate(str(device_id))
+    return await location_service(session, request, network_id).get_estimate(str(device_id))
+
+
+@router.get("/networks", response_model=list[NetworkRead])
+async def list_networks(
+    session: SessionDependency,
+    request: Request,
+    _user: UserDependency,
+) -> list[NetworkRead]:
+    return await NetworkService(session, request.app.state.events).list_networks()
+
+
+@router.get("/networks/active", response_model=ActiveNetworkRead)
+async def active_network(
+    session: SessionDependency,
+    request: Request,
+    _user: UserDependency,
+) -> ActiveNetworkRead:
+    return await NetworkService(session, request.app.state.events).active(
+        request.app.state.active_network.network_id
+    )
+
+
+@router.post("/networks/{network_id}/trust", response_model=NetworkRead)
+async def trust_network(
+    network_id: UUID,
+    payload: NetworkTrust,
+    session: SessionDependency,
+    request: Request,
+    _admin: AdminCsrfDependency,
+) -> NetworkRead:
+    network = await NetworkService(session, request.app.state.events).trust(
+        str(network_id), adopt_legacy=payload.adopt_legacy
+    )
+    state = request.app.state.active_network
+    if state.network_id == network.id:
+        # Effective immediately, not on the next probe cycle.
+        state.trusted = True
+    return NetworkRead.model_validate(network)
+
+
+@router.post("/networks/{network_id}/rename", response_model=NetworkRead)
+async def rename_network(
+    network_id: UUID,
+    payload: NetworkRename,
+    session: SessionDependency,
+    request: Request,
+    _admin: AdminCsrfDependency,
+) -> NetworkRead:
+    network = await NetworkService(session, request.app.state.events).rename(
+        str(network_id), payload.name
+    )
+    return NetworkRead.model_validate(network)
 
 
 @router.websocket("/events")

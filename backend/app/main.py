@@ -17,6 +17,7 @@ from app.db.session import create_database_engine, create_session_factory
 from app.events import EventBroker
 from app.ports.localization import LocalizationEnginePort
 from app.probe.agent import ProbeAgent
+from app.probe.state import ActiveNetwork
 from app.schemas.common import SCHEMA_VERSION
 
 
@@ -48,8 +49,12 @@ def create_app(
     app.state.events = EventBroker()
     app.state.rate_limiter = InMemoryRateLimiter()
     app.state.bootstrap_lock = asyncio.Lock()
+    app.state.active_network = ActiveNetwork()
     app.state.probe_agent = ProbeAgent(
-        app.state.session_factory, app.state.events, resolved_settings
+        app.state.session_factory,
+        app.state.events,
+        resolved_settings,
+        state=app.state.active_network,
     )
     app.state.localization_engine = localization_engine or LinkFingerprintLocalizationAdapter(
         stale_after_seconds=resolved_settings.stale_after_seconds,

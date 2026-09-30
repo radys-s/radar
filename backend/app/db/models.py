@@ -37,6 +37,27 @@ class Source(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
 
 
+class Network(Base):
+    """A local network Radar has seen, identified by its gateway's MAC address.
+
+    Measurements only make sense within one network: a fingerprint taken behind
+    one router says nothing about rooms behind another. `trusted` is the consent
+    gate - nothing is probed or stored on a network the user has not confirmed
+    is theirs. A row with no `gateway_mac` is the legacy network that holds data
+    recorded before networks existed, until the user binds it to a real gateway.
+    """
+
+    __tablename__ = "networks"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    gateway_mac: Mapped[str | None] = mapped_column(String(17), unique=True)
+    gateway_ip: Mapped[str | None] = mapped_column(String(45))
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    trusted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
 class Device(Base):
     __tablename__ = "devices"
 
@@ -79,6 +100,7 @@ class Observation(Base):
             name="ck_observation_loss",
         ),
         Index("ix_observations_device_captured", "device_id", "captured_at"),
+        Index("ix_observations_network_device_captured", "network_id", "device_id", "captured_at"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
@@ -87,6 +109,7 @@ class Observation(Base):
     )
     source_id: Mapped[str] = mapped_column(ForeignKey("sources.id", ondelete="RESTRICT"), nullable=False)
     device_id: Mapped[str] = mapped_column(ForeignKey("devices.id", ondelete="RESTRICT"), nullable=False)
+    network_id: Mapped[str] = mapped_column(ForeignKey("networks.id", ondelete="RESTRICT"), nullable=False)
     captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     ip: Mapped[str | None] = mapped_column(String(45))
     reported_name: Mapped[str | None] = mapped_column(String(255))
@@ -113,10 +136,12 @@ class Zone(Base):
         CheckConstraint("height > 0 AND height <= 1", name="ck_zone_height"),
         CheckConstraint("x + width <= 1", name="ck_zone_right"),
         CheckConstraint("y + height <= 1", name="ck_zone_bottom"),
+        UniqueConstraint("network_id", "name", name="uq_zone_network_name"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    name: Mapped[str] = mapped_column(String(120), unique=True, nullable=False)
+    network_id: Mapped[str] = mapped_column(ForeignKey("networks.id", ondelete="RESTRICT"), nullable=False)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
     x: Mapped[float] = mapped_column(Float, nullable=False)
     y: Mapped[float] = mapped_column(Float, nullable=False)
     width: Mapped[float] = mapped_column(Float, nullable=False)

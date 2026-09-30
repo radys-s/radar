@@ -11,13 +11,13 @@ device discovered this way is therefore located purely from probe latency.
 
 from __future__ import annotations
 
-import asyncio
 from dataclasses import dataclass
 from ipaddress import AddressValueError, IPv4Address
 import re
 import sys
 from typing import Final
 
+from app.probe.process import run_text
 from app.schemas.common import normalize_mac
 
 # Matched by shape rather than by the word "dynamic", which is localized. Windows
@@ -65,24 +65,16 @@ def parse_arp_table(output: str) -> tuple[Neighbour, ...]:
     return tuple(found.values())
 
 
+def arp_command() -> list[str]:
+    return ["arp", "-a"] if sys.platform == "win32" else ["arp", "-an"]
+
+
+async def read_arp_output(*, timeout_seconds: float = 10.0) -> str | None:
+    return await run_text(arp_command(), timeout_seconds=timeout_seconds)
+
+
 async def discover(*, timeout_seconds: float = 10.0) -> tuple[Neighbour, ...]:
     """Read the local ARP cache. Returns empty on any failure - discovery is a
     convenience, and a missing or unreadable table must not break the probe."""
-    command = ["arp", "-a"] if sys.platform == "win32" else ["arp", "-an"]
-    try:
-        process = await asyncio.create_subprocess_exec(
-            *command,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.DEVNULL,
-        )
-    except (OSError, ValueError):
-        return ()
-
-    try:
-        stdout, _ = await asyncio.wait_for(process.communicate(), timeout=timeout_seconds)
-    except (asyncio.TimeoutError, TimeoutError):
-        process.kill()
-        await process.wait()
-        return ()
-
-    return parse_arp_table(stdout.decode(errors="replace"))
+    output = await read_arp_output(timeout_seconds=timeout_seconds)
+    return parse_arp_table(output) if output else ()

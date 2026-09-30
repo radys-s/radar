@@ -3,7 +3,7 @@ from __future__ import annotations
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import CalibrationSample, CalibrationSession, Observation
+from app.db.models import CalibrationSample, CalibrationSession, Observation, Zone
 
 
 class CalibrationRepository:
@@ -13,13 +13,21 @@ class CalibrationRepository:
     async def get(self, session_id: str) -> CalibrationSession | None:
         return await self.session.get(CalibrationSession, session_id)
 
-    async def get_active_for_device(self, device_id: str) -> CalibrationSession | None:
-        return await self.session.scalar(
-            select(CalibrationSession).where(
-                CalibrationSession.device_id == device_id,
-                CalibrationSession.status == "active",
-            )
+    async def get_active_for_device(
+        self, device_id: str, network_id: str | None = None
+    ) -> CalibrationSession | None:
+        """The device's running calibration. A session belongs to the network of
+        its zone; pass `network_id` to see only sessions that could take a sample
+        recorded there, or omit it to find one running anywhere."""
+        statement = select(CalibrationSession).where(
+            CalibrationSession.device_id == device_id,
+            CalibrationSession.status == "active",
         )
+        if network_id is not None:
+            statement = statement.join(Zone, Zone.id == CalibrationSession.zone_id).where(
+                Zone.network_id == network_id
+            )
+        return await self.session.scalar(statement)
 
     async def create(self, *, device_id: str, zone_id: str) -> CalibrationSession:
         calibration = CalibrationSession(device_id=device_id, zone_id=zone_id, status="active")
@@ -27,8 +35,15 @@ class CalibrationRepository:
         await self.session.flush()
         return calibration
 
-    async def list_sessions(self, device_id: str | None = None) -> list[CalibrationSession]:
-        statement = select(CalibrationSession).order_by(CalibrationSession.started_at.desc())
+    async def list_sessions(
+        self, network_id: str, device_id: str | None = None
+    ) -> list[CalibrationSession]:
+        statement = (
+            select(CalibrationSession)
+            .join(Zone, Zone.id == CalibrationSession.zone_id)
+            .where(Zone.network_id == network_id)
+            .order_by(CalibrationSession.started_at.desc())
+        )
         if device_id is not None:
             statement = statement.where(CalibrationSession.device_id == device_id)
         result = await self.session.scalars(statement)
@@ -73,7 +88,7 @@ class CalibrationRepository:
         )
         return list(result)
 
-    async def completed_windows_for_device(self, device_id: str):
+    async def completed_windows_for_device(self, device_id: str, network_id: str):
         result = await self.session.execute(
             select(
                 CalibrationSession.id,
@@ -83,19 +98,24 @@ class CalibrationRepository:
             )
             .join(CalibrationSample, CalibrationSample.session_id == CalibrationSession.id)
             .join(Observation, Observation.id == CalibrationSample.observation_id)
+            .join(Zone, Zone.id == CalibrationSession.zone_id)
             .where(
                 CalibrationSession.device_id == device_id,
                 CalibrationSession.status == "completed",
+                Zone.network_id == network_id,
             )
             .order_by(CalibrationSample.captured_at.asc())
         )
         return list(result.all())
 
-    async def completed_zone_count(self, device_id: str) -> int:
+    async def completed_zone_count(self, device_id: str, network_id: str) -> int:
         count = await self.session.scalar(
-            select(func.count(func.distinct(CalibrationSession.zone_id))).where(
+            select(func.count(func.distinct(CalibrationSession.zone_id)))
+            .join(Zone, Zone.id == CalibrationSession.zone_id)
+            .where(
                 CalibrationSession.device_id == device_id,
                 CalibrationSession.status == "completed",
+                Zone.network_id == network_id,
             )
         )
         return int(count or 0)

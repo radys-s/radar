@@ -15,14 +15,15 @@ from app.schemas.snapshots import ObservationRead
 
 
 class DeviceService:
-    def __init__(self, session: AsyncSession, *, stale_after_seconds: int) -> None:
+    def __init__(self, session: AsyncSession, network_id: str, *, stale_after_seconds: int) -> None:
         self.devices = DeviceRepository(session)
         self.snapshots = SnapshotRepository(session)
         self.session = session
+        self.network_id = network_id
         self.stale_after = timedelta(seconds=stale_after_seconds)
 
     async def list_devices(self) -> list[DeviceRead]:
-        devices = await self.devices.list_all()
+        devices = await self.devices.list_for_network(self.network_id)
         if not devices:
             return []
 
@@ -33,7 +34,10 @@ class DeviceService:
                 Observation.device_id,
                 func.max(Observation.captured_at).label("max_captured"),
             )
-            .where(Observation.device_id.in_(device_ids))
+            .where(
+                Observation.device_id.in_(device_ids),
+                Observation.network_id == self.network_id,
+            )
             .group_by(Observation.device_id)
             .subquery()
         )
@@ -44,6 +48,7 @@ class DeviceService:
                 (Observation.device_id == subq.c.device_id)
                 & (Observation.captured_at == subq.c.max_captured),
             )
+            .where(Observation.network_id == self.network_id)
         )
         latest_by_device: dict[str, Observation] = {obs.device_id: obs for obs in latest_obs}
 
@@ -73,10 +78,10 @@ class DeviceService:
         return response
 
     async def history(self, device_id: str, limit: int) -> DeviceHistory:
-        device = await self.devices.get(device_id)
+        device = await self.devices.get_in_network(device_id, self.network_id)
         if device is None:
             raise NotFoundError("device not found")
-        observations = await self.snapshots.history_for_device(device_id, limit)
+        observations = await self.snapshots.history_for_device(device_id, self.network_id, limit)
         return DeviceHistory(
             device_id=device.id,
             observations=[ObservationRead.model_validate(observation) for observation in observations],
