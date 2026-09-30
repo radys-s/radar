@@ -15,6 +15,7 @@ from app.api.dependencies import (
     validate_snapshot_origin,
 )
 from app.core.time import utc_now
+from app.schemas.accuracy import AccuracyReport
 from app.schemas.calibrations import CalibrationSessionCreate, CalibrationSessionRead
 from app.schemas.devices import DeviceHistory, DeviceRead
 from app.schemas.locations import LocationEstimate
@@ -22,6 +23,7 @@ from app.schemas.networks import ActiveNetworkRead, NetworkRead, NetworkRename, 
 from app.schemas.snapshots import SnapshotCreate, SnapshotCreated
 from app.schemas.system import CapabilitiesResponse, HealthResponse
 from app.schemas.zones import ZoneCreate, ZoneRead
+from app.services.accuracy import AccuracyService
 from app.services.calibrations import CalibrationService
 from app.services.devices import DeviceService
 from app.services.locations import LocationService
@@ -50,8 +52,16 @@ async def capabilities() -> CapabilitiesResponse:
             "tx_rate_mbps",
             "connected_seconds",
             "active",
+            "rtt_ms",
+            "rtt_jitter_ms",
+            "loss_ratio",
         ],
+        # The first three come from Radar's own probe on any network; band and
+        # link rates need the optional router extension.
         localization_features=[
+            "rtt_ms",
+            "rtt_jitter_ms",
+            "loss_ratio",
             "band",
             "rx_rate_mbps",
             "tx_rate_mbps",
@@ -214,6 +224,20 @@ async def current_location(
     network_id: RequiredNetworkDependency,
 ) -> LocationEstimate:
     return await location_service(session, request, network_id).get_estimate(str(device_id))
+
+
+@router.get("/accuracy", response_model=AccuracyReport)
+async def accuracy(
+    session: SessionDependency,
+    request: Request,
+    _user: UserDependency,
+    network_id: NetworkIdDependency,
+) -> AccuracyReport:
+    if network_id is None:
+        return AccuracyReport(devices=[])
+    return await AccuracyService(
+        session, request.app.state.localization_engine, network_id
+    ).report()
 
 
 @router.get("/networks", response_model=list[NetworkRead])
