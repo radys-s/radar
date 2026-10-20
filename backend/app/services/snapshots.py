@@ -23,6 +23,9 @@ class SnapshotService:
         source = await self.sources.get_by_key(payload.source.source_key)
         if source is not None and source.kind != payload.source.kind:
             raise ConflictError("source_key is already registered with a different kind")
+        if source is None and payload.source.kind == "remote_probe":
+            # A remote node exists only after an admin registered it; ingest never invents one.
+            raise ConflictError("remote probe nodes must be registered first")
         if source is None:
             source = await self.sources.create(
                 source_key=payload.source.source_key,

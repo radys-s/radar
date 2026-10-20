@@ -14,7 +14,7 @@ from app.schemas.common import ApiModel, SCHEMA_VERSION, SchemaVersion, normaliz
 class SnapshotSourceInput(ApiModel):
     source_key: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9._:-]+$")
     name: str = Field(min_length=1, max_length=200)
-    kind: Literal["router_ui_visible", "local_probe"]
+    kind: Literal["router_ui_visible", "local_probe", "remote_probe"]
 
     @field_validator("source_key", "name")
     @classmethod

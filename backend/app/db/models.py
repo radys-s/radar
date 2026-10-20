@@ -34,6 +34,12 @@ class Source(Base):
     source_key: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     kind: Mapped[str] = mapped_column(String(64), nullable=False)
+    # Only a registered remote probe node has these: the hash of its key and the
+    # network it was registered on. Every other source keeps them NULL.
+    token_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    network_id: Mapped[str | None] = mapped_column(
+        ForeignKey("networks.id", ondelete="RESTRICT"), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
 
 

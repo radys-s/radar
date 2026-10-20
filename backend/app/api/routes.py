@@ -8,18 +8,21 @@ from fastapi import APIRouter, Query, Request, WebSocket, WebSocketDisconnect, s
 
 from app.api.dependencies import (
     AdminCsrfDependency,
+    AdminDependency,
     NetworkIdDependency,
     RequiredNetworkDependency,
     SessionDependency,
     UserDependency,
     validate_snapshot_origin,
 )
+from app.core.errors import AuthorizationError
 from app.core.time import utc_now
 from app.schemas.accuracy import AccuracyReport
 from app.schemas.calibrations import CalibrationSessionCreate, CalibrationSessionRead
 from app.schemas.devices import DeviceHistory, DeviceRead
 from app.schemas.locations import LocationEstimate
 from app.schemas.networks import ActiveNetworkRead, NetworkRead, NetworkRename, NetworkTrust
+from app.schemas.probe_nodes import ProbeNodeCreate, ProbeNodeCreated, ProbeNodeRead, ProbeTargets
 from app.schemas.snapshots import SnapshotCreate, SnapshotCreated
 from app.schemas.system import CapabilitiesResponse, HealthResponse
 from app.schemas.zones import ZoneCreate, ZoneRead
@@ -28,11 +31,15 @@ from app.services.calibrations import CalibrationService
 from app.services.devices import DeviceService
 from app.services.locations import LocationService
 from app.services.networks import NetworkService
+from app.services.probe_nodes import ProbeNodeService
 from app.services.snapshots import SnapshotService
 from app.services.zones import ZoneService
 from app.services.auth import AuthService
 
 router = APIRouter(prefix="/api/v1")
+
+# A node pings every few seconds; this only stops a runaway or hostile client.
+PROBE_BATCHES_PER_MINUTE = 120
 
 
 @router.get("/health", response_model=HealthResponse)
@@ -88,7 +95,76 @@ async def create_snapshot(
     network_id: RequiredNetworkDependency,
 ) -> SnapshotCreated:
     validate_snapshot_origin(request)
+    if payload.source.kind == "remote_probe":
+        payload = await _authenticate_remote_probe(payload, request, session, network_id)
     return await SnapshotService(session, request.app.state.events).ingest(payload, network_id)
+
+
+async def _authenticate_remote_probe(
+    payload: SnapshotCreate, request: Request, session, network_id: str
+) -> SnapshotCreate:
+    """Check the node's key and make the batch trustworthy.
+
+    A node's clock is not trusted, so the batch is stamped with server time. It
+    may report only what it measures itself - latency, jitter, loss - never the
+    router-side fields only the router extension can see.
+    """
+    node = await ProbeNodeService(session).authenticate(
+        request.headers.get("x-probe-key"), network_id
+    )
+    if payload.source.source_key != node.source_key:
+        raise AuthorizationError("source_key does not belong to this probe key")
+    await request.app.state.rate_limiter.check(
+        f"probe:{node.id}", limit=PROBE_BATCHES_PER_MINUTE, window_seconds=60
+    )
+    now = utc_now()
+    clients = [
+        client.model_copy(
+            update={
+                "band": None,
+                "link_rate_mbps": None,
+                "rx_rate_mbps": None,
+                "tx_rate_mbps": None,
+                "connected_seconds": None,
+                "active": None,
+            }
+        )
+        for client in payload.clients
+    ]
+    return payload.model_copy(update={"captured_at": now, "clients": clients})
+
+
+@router.post(
+    "/probe-nodes",
+    response_model=ProbeNodeCreated,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_probe_node(
+    payload: ProbeNodeCreate,
+    session: SessionDependency,
+    _admin: AdminCsrfDependency,
+    network_id: RequiredNetworkDependency,
+) -> ProbeNodeCreated:
+    return await ProbeNodeService(session).create(payload.name, network_id)
+
+
+@router.get("/probe-nodes", response_model=list[ProbeNodeRead])
+async def list_probe_nodes(
+    session: SessionDependency,
+    _admin: AdminDependency,
+) -> list[ProbeNodeRead]:
+    return await ProbeNodeService(session).list_nodes()
+
+
+@router.get("/probe-nodes/targets", response_model=ProbeTargets)
+async def probe_targets(
+    session: SessionDependency,
+    request: Request,
+    network_id: RequiredNetworkDependency,
+) -> ProbeTargets:
+    service = ProbeNodeService(session)
+    await service.authenticate(request.headers.get("x-probe-key"), network_id)
+    return await service.targets(network_id)
 
 
 @router.get("/devices", response_model=list[DeviceRead])

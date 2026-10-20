@@ -17,11 +17,38 @@ class SourceRepository:
     async def get_by_key(self, source_key: str) -> Source | None:
         return await self.session.scalar(select(Source).where(Source.source_key == source_key))
 
-    async def create(self, *, source_key: str, name: str, kind: str) -> Source:
-        source = Source(source_key=source_key, name=name, kind=kind)
+    async def get_by_token_hash(self, token_hash: str) -> Source | None:
+        return await self.session.scalar(select(Source).where(Source.token_hash == token_hash))
+
+    async def create(
+        self,
+        *,
+        source_key: str,
+        name: str,
+        kind: str,
+        token_hash: str | None = None,
+        network_id: str | None = None,
+    ) -> Source:
+        source = Source(
+            source_key=source_key,
+            name=name,
+            kind=kind,
+            token_hash=token_hash,
+            network_id=network_id,
+        )
         self.session.add(source)
         await self.session.flush()
         return source
+
+    async def list_remote_probes(self) -> list[tuple[Source, datetime | None]]:
+        rows = await self.session.execute(
+            select(Source, func.max(Observation.captured_at))
+            .outerjoin(Observation, Observation.source_id == Source.id)
+            .where(Source.kind == "remote_probe")
+            .group_by(Source.id)
+            .order_by(Source.created_at)
+        )
+        return [(source, last_seen) for source, last_seen in rows.all()]
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,6 +144,27 @@ class DeviceRepository:
 class SnapshotRepository:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
+
+    async def latest_addresses(self, network_id: str) -> list[tuple[str, str]]:
+        """(mac, ip) of every device on `network_id`, from its newest observation with an IP."""
+        newest = (
+            select(Observation.device_id, func.max(Observation.captured_at).label("at"))
+            .where(Observation.network_id == network_id, Observation.ip.is_not(None))
+            .group_by(Observation.device_id)
+            .subquery()
+        )
+        rows = await self.session.execute(
+            select(Device.mac, Observation.ip)
+            .join(Observation, Observation.device_id == Device.id)
+            .join(
+                newest,
+                (newest.c.device_id == Observation.device_id) & (newest.c.at == Observation.captured_at),
+            )
+            .where(Observation.network_id == network_id, Observation.ip.is_not(None))
+            .group_by(Device.mac)
+            .order_by(Device.mac)
+        )
+        return [(mac, ip) for mac, ip in rows.all()]
 
     async def get_by_idempotency(self, source_id: str, idempotency_key: str) -> SnapshotBatch | None:
         return await self.session.scalar(
