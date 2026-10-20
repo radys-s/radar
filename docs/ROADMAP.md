@@ -50,10 +50,21 @@ měřicí bod.
 
 ## Fáze 3 — prolomit limit jednoho bodu (~200–500 Kč)
 
-- **Druhý měřicí uzel** — ESP32 (~150 Kč), starý telefon nebo Raspberry Pi,
-  který pinguje stejná zařízení a posílá odezvu na backend. Odezva ze dvou
-  a více míst dává skutečně 2D otisk — největší dostupný skok v přesnosti.
-  Potřebuje `probe_node_id` u měření a příznaky po uzlech.
+- **Druhý měřicí uzel** — software hotový (2026-10-20): registrace uzlu
+  s klíčem (`POST /api/v1/probe-nodes`), ověření `X-Probe-Key`, serverový čas,
+  seznam cílů, vlastní sloupce latence po uzlech, `GET /api/v1/accuracy?probe_nodes=off`
+  jako srovnání bez uzlu a referenční klient `probe-node/node.py`.
+  **Zbývá ověřit, jestli uzel vůbec pomáhá.** Wi-Fi uzel pinguje telefon přes
+  router, takže jeho odezva může být skoro stejná jako odezva z PC. Hardware se
+  nekupuje, dokud pokus neukáže zisk:
+  1. Na stejné síti zaregistruj uzel (admin, `POST /api/v1/probe-nodes`) a spusť
+     na druhém notebooku `python probe-node/node.py --server … --key … --source-key …`.
+  2. Zkalibruj aspoň 2 pokoje, každý aspoň 3× (uzel běží celou dobu).
+  3. Porovnej `/accuracy` a `/accuracy?probe_nodes=off`.
+  4. Zisk pod ~10 procentních bodů nebo v rámci šumu = uzel nepomáhá, hardware
+     nekupovat a výsledek zapsat sem. Jinak pokračovat Raspberry Pi Zero 2 W
+     (stejný `node.py`) nebo ESP32.
+  Po přidání uzlu je potřeba kalibraci udělat znovu (změní se sada příznaků).
 - **Aplikace na vlastních zařízeních**, která hlásí vlastní parametry spojení.
   Nejsilnější signál, ale viz rozhodnutí níž.
 
