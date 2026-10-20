@@ -14,7 +14,12 @@ from app.ports.localization import (
     LocalizationEnginePort,
 )
 from app.repositories.calibrations import CalibrationRepository
-from app.repositories.snapshots import DeviceRepository, NetworkDevice, SnapshotRepository
+from app.repositories.snapshots import (
+    DeviceRepository,
+    NetworkDevice,
+    SnapshotRepository,
+    SourceRepository,
+)
 from app.localization.proximity import QualitySample, proximity
 from app.repositories.zones import ZoneRepository
 from app.schemas.locations import LocationAlternative, LocationEstimate, ZoneReference
@@ -35,6 +40,7 @@ class LocationService:
     ) -> None:
         self.devices = DeviceRepository(session)
         self.snapshots = SnapshotRepository(session)
+        self.sources = SourceRepository(session)
         self.calibrations = CalibrationRepository(session)
         self.zones = ZoneRepository(session)
         self.engine = engine
@@ -82,7 +88,10 @@ class LocationService:
                 proximity=estimated_proximity,
             )
 
-        current_measurements = tuple(self._measurement(observation) for observation in observations)
+        probe_nodes = await self.sources.active_probe_node_ids(self.network_id)
+        current_measurements = tuple(
+            self._measurement(observation, probe_nodes=probe_nodes) for observation in observations
+        )
 
         grouped_rows: dict[tuple[str, str], list[tuple[object, str]]] = defaultdict(list)
         for session_id, zone_id, sample, source_id in await self.calibrations.completed_windows_for_device(device.id, self.network_id):
@@ -91,7 +100,10 @@ class LocationService:
             CalibrationWindow(
                 zone_id=zone_id,
                 window_end=max(ensure_utc(sample.captured_at) for sample, _ in rows),
-                measurements=tuple(self._measurement(sample, source_id) for sample, source_id in rows),
+                measurements=tuple(
+                    self._measurement(sample, source_id, probe_nodes=probe_nodes)
+                    for sample, source_id in rows
+                ),
             )
             for (_, zone_id), rows in grouped_rows.items()
         )
@@ -166,10 +178,14 @@ class LocationService:
         )
 
     @staticmethod
-    def _measurement(value, source_id: str | None = None) -> FingerprintMeasurement:
+    def _measurement(
+        value, source_id: str | None = None, *, probe_nodes: frozenset[str] = frozenset()
+    ) -> FingerprintMeasurement:
+        source_id = source_id or value.source_id
         return FingerprintMeasurement(
             measurement_id=value.observation_id if hasattr(value, "observation_id") else value.id,
-            source_id=source_id or value.source_id,
+            source_id=source_id,
+            probe_node=source_id in probe_nodes,
             observed_at=ensure_utc(value.captured_at),
             fingerprint=LinkFingerprint(
                 band=value.band,

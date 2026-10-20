@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.time import ensure_utc
 from app.ports.localization import CalibrationWindow, FingerprintMeasurement, LocalizationEnginePort
 from app.repositories.calibrations import CalibrationRepository
-from app.repositories.snapshots import DeviceRepository
+from app.repositories.snapshots import DeviceRepository, SourceRepository
 from app.repositories.zones import ZoneRepository
 from app.schemas.accuracy import (
     AccuracyReport,
@@ -97,19 +97,23 @@ async def evaluate_sessions(
 class AccuracyService:
     def __init__(self, session: AsyncSession, engine: LocalizationEnginePort, network_id: str) -> None:
         self.devices = DeviceRepository(session)
+        self.sources = SourceRepository(session)
         self.calibrations = CalibrationRepository(session)
         self.zones = ZoneRepository(session)
         self.engine = engine
         self.network_id = network_id
 
-    async def report(self) -> AccuracyReport:
+    async def report(self, *, include_probe_nodes: bool = True) -> AccuracyReport:
+        """`include_probe_nodes=False` re-runs the evaluation as if no remote node
+        existed, so the two reports show what a second vantage point is worth."""
+        probe_nodes = await self.sources.active_probe_node_ids(self.network_id)
         zone_names = {zone.id: zone.name for zone in await self.zones.list_all(self.network_id)}
         results: list[DeviceAccuracy] = []
         for device in await self.devices.list_for_network(self.network_id):
             rows = await self.calibrations.completed_windows_for_device(device.id, self.network_id)
             if not rows:
                 continue
-            sessions = self._sessions(rows)
+            sessions = self._sessions(rows, probe_nodes, include_probe_nodes)
             try:
                 evaluation = await evaluate_sessions(self.engine, device.id, sessions)
             except InsufficientData as error:
@@ -118,26 +122,41 @@ class AccuracyService:
                 )
                 continue
             results.append(self._read(device.id, evaluation, zone_names))
-        return AccuracyReport(devices=results)
+        return AccuracyReport(
+            devices=results,
+            probe_nodes_used=len(probe_nodes) if include_probe_nodes else 0,
+        )
 
     @staticmethod
-    def _sessions(rows) -> list[SessionWindow]:
+    def _sessions(
+        rows, probe_nodes: frozenset[str] = frozenset(), include_probe_nodes: bool = True
+    ) -> list[SessionWindow]:
         grouped: dict[tuple[str, str], list] = defaultdict(list)
         for session_id, zone_id, sample, source_id in rows:
             grouped[(session_id, zone_id)].append((sample, source_id))
-        return [
-            SessionWindow(
-                session_id=session_id,
-                window=CalibrationWindow(
-                    zone_id=zone_id,
-                    window_end=max(ensure_utc(sample.captured_at) for sample, _ in items),
-                    measurements=tuple(
-                        LocationService._measurement(sample, source_id) for sample, source_id in items
+        windows = []
+        for (session_id, zone_id), items in grouped.items():
+            kept = [
+                (sample, source_id)
+                for sample, source_id in items
+                if include_probe_nodes or source_id not in probe_nodes
+            ]
+            if not kept:
+                continue
+            windows.append(
+                SessionWindow(
+                    session_id=session_id,
+                    window=CalibrationWindow(
+                        zone_id=zone_id,
+                        window_end=max(ensure_utc(sample.captured_at) for sample, _ in kept),
+                        measurements=tuple(
+                            LocationService._measurement(sample, source_id, probe_nodes=probe_nodes)
+                            for sample, source_id in kept
+                        ),
                     ),
-                ),
+                )
             )
-            for (session_id, zone_id), items in grouped.items()
-        ]
+        return windows
 
     @staticmethod
     def _read(device_id: str, evaluation: Evaluation, zone_names: dict[str, str]) -> DeviceAccuracy:

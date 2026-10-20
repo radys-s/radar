@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Query, Request, WebSocket, WebSocketDisconnect, status
@@ -308,12 +308,14 @@ async def accuracy(
     request: Request,
     _user: UserDependency,
     network_id: NetworkIdDependency,
+    probe_nodes: Annotated[Literal["on", "off"], Query()] = "on",
 ) -> AccuracyReport:
+    """`probe_nodes=off` evaluates as if no second node existed - the baseline to compare against."""
     if network_id is None:
         return AccuracyReport(devices=[])
     return await AccuracyService(
         session, request.app.state.localization_engine, network_id
-    ).report()
+    ).report(include_probe_nodes=probe_nodes == "on")
 
 
 @router.get("/networks", response_model=list[NetworkRead])

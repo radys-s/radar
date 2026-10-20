@@ -270,6 +270,32 @@ LINK_FINGERPRINT_FEATURE_NAMES: Final = (
 )
 
 
+_NODE_FEATURE_SUFFIXES: Final = (
+    "rtt_median",
+    "rtt_iqr",
+    "rtt_missing",
+    "jitter_median",
+    "jitter_iqr",
+    "jitter_missing",
+    "loss_median",
+    "loss_iqr",
+    "loss_missing",
+)
+
+
+def link_fingerprint_feature_names(probe_node_count: int = 0) -> tuple[str, ...]:
+    """Feature schema for a given number of extra probe nodes.
+
+    Without extra nodes this is exactly the base schema, so models and
+    calibrations made before nodes existed stay valid.
+    """
+    return LINK_FINGERPRINT_FEATURE_NAMES + tuple(
+        f"node{index}_{suffix}"
+        for index in range(1, probe_node_count + 1)
+        for suffix in _NODE_FEATURE_SUFFIXES
+    )
+
+
 def _aggregate_optional(values: Sequence[float | None]) -> tuple[float | None, float | None, float]:
     present = [value for value in values if value is not None]
     if not present:
@@ -278,12 +304,28 @@ def _aggregate_optional(values: Sequence[float | None]) -> tuple[float | None, f
 
 
 class LinkFingerprintFeatureExtractor:
+    """Pools router and local-probe signals; remote probe nodes each get their own
+    latency columns, because a second vantage point is only useful if its
+    measurements stay separate from the first one's.
+
+    `probe_node_ids` is the fixed, ordered list of remote nodes (receiver ids).
+    A node with no data in the window yields `_missing` flags, never an error.
+    """
+
     method = LINK_FINGERPRINT_METHOD
 
-    def __init__(self, *, window_duration: timedelta = WINDOW_DURATION) -> None:
+    def __init__(
+        self,
+        *,
+        window_duration: timedelta = WINDOW_DURATION,
+        probe_node_ids: Sequence[str] = (),
+    ) -> None:
         if window_duration <= timedelta(0):
             raise ValueError("window_duration must be positive")
         self._window_duration = window_duration
+        self._probe_node_ids = tuple(probe_node_ids)
+        if len(set(self._probe_node_ids)) != len(self._probe_node_ids):
+            raise ValueError("probe_node_ids must be unique")
 
     @property
     def window_duration(self) -> timedelta:
@@ -317,14 +359,24 @@ class LinkFingerprintFeatureExtractor:
                 f"at least {MINIMUM_WINDOW_SAMPLES} link snapshots are required",
             )
 
-        link_features = _aggregate_optional([signal.link_rate_mbps for signal in signals])
-        rx_features = _aggregate_optional([signal.rx_rate_mbps for signal in signals])
-        tx_features = _aggregate_optional([signal.tx_rate_mbps for signal in signals])
-        rtt_features = _aggregate_optional([signal.rtt_ms for signal in signals])
-        jitter_features = _aggregate_optional([signal.rtt_jitter_ms for signal in signals])
-        loss_features = _aggregate_optional([signal.loss_ratio for signal in signals])
+        node_ids = set(self._probe_node_ids)
+        pooled = [signal for signal in signals if signal.receiver_id not in node_ids]
 
-        band_counts = Counter(signal.band for signal in signals if signal.band is not None)
+        link_features = _aggregate_optional([signal.link_rate_mbps for signal in pooled])
+        rx_features = _aggregate_optional([signal.rx_rate_mbps for signal in pooled])
+        tx_features = _aggregate_optional([signal.tx_rate_mbps for signal in pooled])
+        rtt_features = _aggregate_optional([signal.rtt_ms for signal in pooled])
+        jitter_features = _aggregate_optional([signal.rtt_jitter_ms for signal in pooled])
+        loss_features = _aggregate_optional([signal.loss_ratio for signal in pooled])
+
+        node_values: list[float | None] = []
+        for node_id in self._probe_node_ids:
+            node_signals = [signal for signal in signals if signal.receiver_id == node_id]
+            node_values.extend(_aggregate_optional([signal.rtt_ms for signal in node_signals]))
+            node_values.extend(_aggregate_optional([signal.rtt_jitter_ms for signal in node_signals]))
+            node_values.extend(_aggregate_optional([signal.loss_ratio for signal in node_signals]))
+
+        band_counts = Counter(signal.band for signal in pooled if signal.band is not None)
         selected_band: WifiBand | None = None
         if band_counts:
             band_order = (
@@ -348,13 +400,14 @@ class LinkFingerprintFeatureExtractor:
             float(selected_band is WifiBand.BAND_5_GHZ),
             float(selected_band is WifiBand.BAND_6_GHZ),
             float(selected_band is None),
+            *node_values,
         )
         return FeatureVectorV1(
             device_id=device_id,
             method=self.method,
             window_start=window_start,
             window_end=window_end,
-            feature_names=LINK_FINGERPRINT_FEATURE_NAMES,
+            feature_names=link_fingerprint_feature_names(len(self._probe_node_ids)),
             values=values,
             sample_count=len(signals),
         )

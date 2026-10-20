@@ -40,6 +40,16 @@ class SourceRepository:
         await self.session.flush()
         return source
 
+    async def active_probe_node_ids(self, network_id: str) -> frozenset[str]:
+        """Remote nodes that have reported on `network_id` - a node with no data adds nothing."""
+        rows = await self.session.scalars(
+            select(Source.id)
+            .join(Observation, Observation.source_id == Source.id)
+            .where(Source.kind == "remote_probe", Observation.network_id == network_id)
+            .group_by(Source.id)
+        )
+        return frozenset(rows)
+
     async def list_remote_probes(self) -> list[tuple[Source, datetime | None]]:
         rows = await self.session.execute(
             select(Source, func.max(Observation.captured_at))

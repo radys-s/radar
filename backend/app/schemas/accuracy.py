@@ -37,3 +37,5 @@ class AccuracyReport(ApiModel):
     schema_version: SchemaVersion = SCHEMA_VERSION
     method: Literal["leave_one_session_out"] = "leave_one_session_out"
     devices: list[DeviceAccuracy]
+    # Remote probe nodes whose measurements went into this evaluation.
+    probe_nodes_used: int = Field(default=0, ge=0)

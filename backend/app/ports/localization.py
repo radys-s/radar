@@ -22,6 +22,9 @@ class FingerprintMeasurement:
     source_id: str
     observed_at: datetime
     fingerprint: LinkFingerprint
+    # True when `source_id` is a remote probe node: its latency is a separate
+    # vantage point, not more of the same signal.
+    probe_node: bool = False
 
 
 @dataclass(frozen=True, slots=True)

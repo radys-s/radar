@@ -32,11 +32,7 @@ class LinkFingerprintLocalizationAdapter:
         if window_seconds <= 0:
             raise ValueError("window_seconds must be positive")
         self._stale_after = timedelta(seconds=stale_after_seconds)
-        # One extractor for calibration and inference: a fingerprint model is only
-        # meaningful when both sides derive features over the same window.
-        self._feature_extractor = LinkFingerprintFeatureExtractor(
-            window_duration=timedelta(seconds=window_seconds)
-        )
+        self._window_duration = timedelta(seconds=window_seconds)
 
     async def estimate(
         self,
@@ -46,11 +42,28 @@ class LinkFingerprintLocalizationAdapter:
         calibration_windows: tuple[CalibrationWindow, ...],
         evaluated_at,
     ) -> EngineEstimate:
+        # One extractor for calibration and inference: a fingerprint model is only
+        # meaningful when both sides derive features over the same window and the
+        # same node list. The list is every probe node seen on either side, sorted,
+        # so a node that is silent right now keeps its (missing) columns.
+        node_ids = sorted(
+            {
+                item.source_id
+                for item in (
+                    *current_measurements,
+                    *(m for window in calibration_windows for m in window.measurements),
+                )
+                if item.probe_node
+            }
+        )
+        extractor = LinkFingerprintFeatureExtractor(
+            window_duration=self._window_duration, probe_node_ids=node_ids
+        )
         model_store = InMemoryModelStore()
         core_windows = tuple(self._calibration_window(window, UUID(device_id)) for window in calibration_windows)
         try:
             LinkFingerprintCalibrator(
-                feature_extractor=self._feature_extractor
+                feature_extractor=extractor
             ).calibrate_and_save(
                 device_id=UUID(device_id),
                 windows=core_windows,
@@ -62,7 +75,7 @@ class LinkFingerprintLocalizationAdapter:
             return self._unknown(ReasonCode.MODEL_NOT_READY.value)
 
         result = LocalizationEngine(
-            feature_extractor=self._feature_extractor,
+            feature_extractor=extractor,
             model_store=model_store,
             stale_after=self._stale_after,
         ).estimate(
