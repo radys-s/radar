@@ -7,9 +7,6 @@ from app.localization import (
     LinkFingerprintFeatureExtractor,
     MeasurementV1,
     ReasonCode,
-    RssiFeatureExtractor,
-    RssiSample,
-    RssiSmoother,
     SignalV1,
     WifiBand,
 )
@@ -38,52 +35,6 @@ class SignalValidationTests(TestCase):
                 rx_rate_mbps=1,
                 tx_rate_mbps=1,
             )
-
-
-class RssiPipelineTests(TestCase):
-    def test_median_of_last_five_then_time_weighted_ewma(self) -> None:
-        samples = (
-            RssiSample("receiver", BASE_TIME, -60),
-            RssiSample("receiver", BASE_TIME + timedelta(seconds=8), -80),
-            RssiSample("receiver", BASE_TIME + timedelta(seconds=16), -40),
-        )
-
-        smoothed = RssiSmoother().smooth(samples)
-
-        self.assertAlmostEqual(smoothed[0].median_rssi_dbm, -60)
-        self.assertAlmostEqual(smoothed[0].ewma_rssi_dbm, -60)
-        self.assertAlmostEqual(smoothed[1].median_rssi_dbm, -70)
-        self.assertAlmostEqual(smoothed[1].ewma_rssi_dbm, -65)
-        self.assertAlmostEqual(smoothed[2].median_rssi_dbm, -60)
-        self.assertAlmostEqual(smoothed[2].ewma_rssi_dbm, -62.5)
-
-    def test_smoothing_restarts_after_gap_longer_than_thirty_seconds(self) -> None:
-        samples = (
-            RssiSample("receiver", BASE_TIME, -40),
-            RssiSample("receiver", BASE_TIME + timedelta(seconds=31), -90),
-        )
-
-        smoothed = RssiSmoother().smooth(samples)
-
-        self.assertAlmostEqual(smoothed[1].median_rssi_dbm, -90)
-        self.assertAlmostEqual(smoothed[1].ewma_rssi_dbm, -90)
-
-    def test_rssi_extractor_reports_unavailable(self) -> None:
-        measurement = MeasurementV1(
-            measurement_id=UUID("00000000-0000-0000-0001-000000000001"),
-            device_id=DEVICE_ID,
-            source_id="router:test-fixture",
-            observed_at=BASE_TIME,
-            signals=(),
-        )
-
-        with self.assertRaises(FeatureExtractionError) as context:
-            RssiFeatureExtractor().extract(
-                device_id=DEVICE_ID,
-                measurements=(measurement,),
-                window_end=BASE_TIME,
-            )
-        self.assertEqual(context.exception.reason_code, ReasonCode.RSSI_UNAVAILABLE)
 
 
 class LinkFingerprintFeatureTests(TestCase):

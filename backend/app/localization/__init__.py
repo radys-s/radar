@@ -7,10 +7,6 @@ from .features import (
     FeatureExtractor,
     FeatureVectorV1,
     LinkFingerprintFeatureExtractor,
-    RssiFeatureExtractor,
-    RssiSample,
-    RssiSmoother,
-    SmoothedRssiSample,
 )
 from .model import (
     InMemoryModelStore,
@@ -51,12 +47,8 @@ __all__ = [
     "ModelPredictionV1",
     "ModelStore",
     "ReasonCode",
-    "RssiFeatureExtractor",
-    "RssiSample",
-    "RssiSmoother",
     "SignalKind",
     "SignalV1",
-    "SmoothedRssiSample",
     "WifiBand",
     "ZoneAlternativeV1",
 ]

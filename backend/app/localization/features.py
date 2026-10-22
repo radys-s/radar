@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-from collections import Counter, deque
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 import math
-from statistics import median, pstdev
+from statistics import median
 from typing import Final, Literal, Protocol, Sequence
 from uuid import UUID
 
@@ -21,7 +21,6 @@ from .models import (
 )
 
 
-RSSI_METHOD: Final = "rssi_v1"
 WINDOW_DURATION: Final = timedelta(seconds=30)
 MINIMUM_WINDOW_SAMPLES: Final = 4
 
@@ -72,174 +71,6 @@ class FeatureExtractor(Protocol):
         measurements: Sequence[MeasurementV1],
         window_end: datetime,
     ) -> FeatureVectorV1: ...
-
-
-@dataclass(frozen=True, slots=True)
-class RssiSample:
-    receiver_id: str
-    observed_at: datetime
-    rssi_dbm: float
-
-    def __post_init__(self) -> None:
-        require_utc(self.observed_at, "observed_at")
-        if not math.isfinite(self.rssi_dbm) or not -110.0 <= self.rssi_dbm <= -10.0:
-            raise ValueError("rssi_dbm must be between -110 and -10 dBm")
-
-
-@dataclass(frozen=True, slots=True)
-class SmoothedRssiSample:
-    receiver_id: str
-    observed_at: datetime
-    raw_rssi_dbm: float
-    median_rssi_dbm: float
-    ewma_rssi_dbm: float
-
-
-class RssiSmoother:
-    def __init__(
-        self,
-        *,
-        median_window_size: int = 5,
-        ewma_half_life: timedelta = timedelta(seconds=8),
-        reset_gap: timedelta = timedelta(seconds=30),
-    ) -> None:
-        if median_window_size < 1:
-            raise ValueError("median_window_size must be positive")
-        if ewma_half_life <= timedelta(0):
-            raise ValueError("ewma_half_life must be positive")
-        if reset_gap <= timedelta(0):
-            raise ValueError("reset_gap must be positive")
-        self._median_window_size = median_window_size
-        self._half_life_seconds = ewma_half_life.total_seconds()
-        self._reset_gap = reset_gap
-
-    def smooth(self, samples: Sequence[RssiSample]) -> tuple[SmoothedRssiSample, ...]:
-        grouped: dict[str, list[RssiSample]] = {}
-        for sample in samples:
-            grouped.setdefault(sample.receiver_id, []).append(sample)
-
-        smoothed: list[SmoothedRssiSample] = []
-        for receiver_id in sorted(grouped):
-            history: deque[float] = deque(maxlen=self._median_window_size)
-            previous_at: datetime | None = None
-            previous_ewma: float | None = None
-
-            for sample in sorted(grouped[receiver_id], key=lambda item: item.observed_at):
-                if previous_at is not None and sample.observed_at - previous_at > self._reset_gap:
-                    history.clear()
-                    previous_ewma = None
-
-                history.append(sample.rssi_dbm)
-                median_value = float(median(history))
-                if previous_at is None or previous_ewma is None:
-                    ewma_value = median_value
-                else:
-                    elapsed_seconds = (sample.observed_at - previous_at).total_seconds()
-                    alpha = 1.0 - math.exp(
-                        -math.log(2.0) * elapsed_seconds / self._half_life_seconds
-                    )
-                    ewma_value = previous_ewma + alpha * (median_value - previous_ewma)
-
-                smoothed.append(
-                    SmoothedRssiSample(
-                        receiver_id=receiver_id,
-                        observed_at=sample.observed_at,
-                        raw_rssi_dbm=sample.rssi_dbm,
-                        median_rssi_dbm=median_value,
-                        ewma_rssi_dbm=ewma_value,
-                    )
-                )
-                previous_at = sample.observed_at
-                previous_ewma = ewma_value
-
-        return tuple(sorted(smoothed, key=lambda item: (item.observed_at, item.receiver_id)))
-
-
-def _slope(samples: Sequence[SmoothedRssiSample]) -> float:
-    if len(samples) < 2:
-        return 0.0
-    origin = samples[0].observed_at
-    xs = [(sample.observed_at - origin).total_seconds() for sample in samples]
-    ys = [sample.ewma_rssi_dbm for sample in samples]
-    mean_x = sum(xs) / len(xs)
-    mean_y = sum(ys) / len(ys)
-    denominator = sum((x - mean_x) ** 2 for x in xs)
-    if denominator == 0.0:
-        return 0.0
-    return sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys, strict=True)) / denominator
-
-
-class RssiFeatureExtractor:
-    method = RSSI_METHOD
-
-    def __init__(
-        self,
-        *,
-        smoother: RssiSmoother | None = None,
-        window_duration: timedelta = WINDOW_DURATION,
-    ) -> None:
-        if window_duration <= timedelta(0):
-            raise ValueError("window_duration must be positive")
-        self._smoother = smoother or RssiSmoother()
-        self._window_duration = window_duration
-
-    @property
-    def window_duration(self) -> timedelta:
-        return self._window_duration
-
-    def extract(
-        self,
-        *,
-        device_id: UUID,
-        measurements: Sequence[MeasurementV1],
-        window_end: datetime,
-    ) -> FeatureVectorV1:
-        require_utc(window_end, "window_end")
-        window_start = window_end - self._window_duration
-        samples = [
-            RssiSample(signal.receiver_id, measurement.observed_at, float(signal.rssi_dbm))
-            for measurement in measurements
-            if measurement.device_id == device_id
-            and window_start <= measurement.observed_at <= window_end
-            for signal in measurement.signals
-            if signal.kind is SignalKind.RSSI and signal.rssi_dbm is not None
-        ]
-        if not samples:
-            raise FeatureExtractionError(ReasonCode.RSSI_UNAVAILABLE, "no RSSI in the causal window")
-        if len(samples) < MINIMUM_WINDOW_SAMPLES:
-            raise FeatureExtractionError(
-                ReasonCode.INSUFFICIENT_SAMPLES,
-                f"at least {MINIMUM_WINDOW_SAMPLES} RSSI samples are required",
-            )
-
-        smoothed = self._smoother.smooth(samples)
-        values = [sample.ewma_rssi_dbm for sample in smoothed]
-        feature_names = (
-            "rssi_ewma_last",
-            "rssi_median",
-            "rssi_iqr",
-            "rssi_stddev",
-            "rssi_min",
-            "rssi_max",
-            "rssi_slope_dbm_per_second",
-        )
-        return FeatureVectorV1(
-            device_id=device_id,
-            method=self.method,
-            window_start=window_start,
-            window_end=window_end,
-            feature_names=feature_names,
-            values=(
-                values[-1],
-                float(median(values)),
-                interquartile_range(values),
-                pstdev(values),
-                min(values),
-                max(values),
-                _slope(smoothed),
-            ),
-            sample_count=len(samples),
-        )
 
 
 LINK_FINGERPRINT_FEATURE_NAMES: Final = (
