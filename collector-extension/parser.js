@@ -187,68 +187,7 @@
     };
   }
 
-  function directCells(row) {
-    return Array.from(row.children).filter((child) => child.tagName === "TD");
-  }
-
-  function tpLinkDetailFields(row) {
-    const detailRow = row.nextElementSibling;
-    if (!detailRow || !detailRow.classList.contains("su-table__expand-row") || !isVisible(detailRow)) {
-      return {tx_rx_rate: null, connected_time: null};
-    }
-
-    for (const detailTable of detailRow.querySelectorAll("table.su-table__body")) {
-      if (!isVisible(detailTable)) continue;
-      const headers = Array.from(detailTable.querySelectorAll(":scope > thead th"), cellText).map(normalizeLabel);
-      const txRxIndex = headers.findIndex((header) => header.includes("tx rx rychlost"));
-      const durationIndex = headers.findIndex((header) => header === "trvani");
-      if (txRxIndex < 0 || durationIndex < 0) continue;
-      const valueRow = detailTable.querySelector(":scope > tbody > tr.su-table__row");
-      if (!valueRow || !isVisible(valueRow)) continue;
-      const cells = directCells(valueRow);
-      return {
-        tx_rx_rate: cells[txRxIndex] ? cellText(cells[txRxIndex]) : null,
-        connected_time: cells[durationIndex] ? cellText(cells[durationIndex]) : null
-      };
-    }
-    return {tx_rx_rate: null, connected_time: null};
-  }
-
-  function parseTpLinkBe550VisibleDocument(documentObject) {
-    for (const table of documentObject.querySelectorAll("table.su-table__body")) {
-      if (!isVisible(table)) continue;
-      const headers = Array.from(table.querySelectorAll(":scope > thead th"), cellText).map(normalizeLabel);
-      if (!headers.includes("informace o zarizeni") || !headers.includes("rozhrani")) continue;
-
-      const rows = Array.from(table.querySelectorAll(":scope > tbody > tr.su-table__row.expandable"))
-        .filter(isVisible);
-      const clients = rows.map((row) => {
-        const cells = directCells(row);
-        const infoCell = cells[1];
-        const bandCell = cells[2];
-        if (!infoCell || !bandCell) throw new Error("Řádek BE550 nemá očekávané sloupce zařízení a rozhraní.");
-        const detail = tpLinkDetailFields(row);
-        return parseTpLinkBe550Client({
-          reported_name: infoCell.querySelector(".name")?.textContent,
-          mac: infoCell.querySelector(".mac")?.textContent,
-          ip: infoCell.querySelector(".ip")?.textContent,
-          band: bandCell.querySelector(".tag")?.textContent,
-          tx_rx_rate: detail.tx_rx_rate,
-          connected_time: detail.connected_time
-        });
-      });
-      if (clients.length === 0) throw new Error("Viditelná tabulka BE550 neobsahuje žádné klienty.");
-      const uniqueMacs = new Set(clients.map((client) => client.mac));
-      if (uniqueMacs.size !== clients.length) throw new Error("Viditelná tabulka BE550 obsahuje duplicitní MAC adresu.");
-      return clients;
-    }
-    return null;
-  }
-
   function parseVisibleDocument(documentObject) {
-    const tpLinkClients = parseTpLinkBe550VisibleDocument(documentObject);
-    if (tpLinkClients !== null) return tpLinkClients;
-
     const candidates = [];
     for (const table of documentObject.querySelectorAll("table")) {
       if (!isVisible(table)) continue;
@@ -266,7 +205,7 @@
       candidates.push(parseRows(headers, rows));
     }
     if (candidates.length === 0) {
-      throw new Error("Nebyla nalezena podporovaná viditelná klientská tabulka. Rozložení BE550 není rozpoznáno; žádná data nebyla odeslána.");
+      throw new Error("Nebyla nalezena podporovaná viditelná klientská tabulka. Rozložení routeru není rozpoznáno; žádná data nebyla odeslána.");
     }
     const clients = candidates.flat();
     const uniqueMacs = new Set(clients.map((client) => client.mac));
@@ -285,7 +224,11 @@
     parseConnectedSeconds,
     parseRows,
     parseTpLinkBe550Client,
-    parseVisibleDocument
+    parseVisibleDocument,
+    isVisible,
+    cellText,
+    parseIp,
+    nullableText
   });
   globalScope.WifiCollectorParser = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;

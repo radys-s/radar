@@ -15,7 +15,7 @@
   "content_scripts": [
     {
       "matches": ["http://192.168.1.1/webpages/*"],
-      "js": ["parser.js", "content.js"],
+      "js": ["parser.js", "parsers/tplink-be550.js", "parsers/registry.js", "content.js"],
       "run_at": "document_idle"
     }
   ]

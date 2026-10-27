@@ -18,6 +18,10 @@ Doplněk před každým ze čtyř snapshotů znovu ověří vybranou MAC a její
 
 Parser podporuje ověřenou strukturu BE550 v2: hlavní řádek zařízení a rozbalený detail `Tx/Rx rychlost (Mb/s)` + `Trvání`. Okamžitý provoz z hlavní tabulky se záměrně nepoužívá jako linková rychlost. Pokud GUI po aktualizaci použije jinou strukturu, parser bezpečně skončí chybou a nic neodešle.
 
+## Adaptéry routerů
+
+Každý model má vlastní soubor `parsers/<router>.js`, který se zaregistruje do `WifiCollectorAdapters` (`id`, `matches(location)`, `parse(document)`). `parsers/registry.js` vybere adaptér podle URL; když žádný nesedí nebo vrátí `null`, použije se obecný parser podle hlaviček sloupců. Nový router = nový soubor, přidat ho do `content_scripts` v `manifest.json` (a jeho URL do `matches` a `host_permissions`).
+
 ## Testy
 
 ```powershell
