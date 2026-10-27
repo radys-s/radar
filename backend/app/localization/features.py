@@ -21,6 +21,9 @@ from .models import (
 )
 
 
+# Same floor as `app.probe.wifi.NO_SIGNAL_DBM`; the localization core does not
+# import from the probe package.
+NO_SIGNAL_DBM: Final = -100.0
 WINDOW_DURATION: Final = timedelta(seconds=30)
 MINIMUM_WINDOW_SAMPLES: Final = 4
 
@@ -114,16 +117,22 @@ _NODE_FEATURE_SUFFIXES: Final = (
 )
 
 
-def link_fingerprint_feature_names(probe_node_count: int = 0) -> tuple[str, ...]:
-    """Feature schema for a given number of extra probe nodes.
+def link_fingerprint_feature_names(
+    probe_node_count: int = 0, wifi_bssids: Sequence[str] = ()
+) -> tuple[str, ...]:
+    """Feature schema for a given number of extra probe nodes and heard access points.
 
-    Without extra nodes this is exactly the base schema, so models and
-    calibrations made before nodes existed stay valid.
+    Without either this is exactly the base schema, so models and calibrations
+    made before they existed stay valid.
     """
-    return LINK_FINGERPRINT_FEATURE_NAMES + tuple(
-        f"node{index}_{suffix}"
-        for index in range(1, probe_node_count + 1)
-        for suffix in _NODE_FEATURE_SUFFIXES
+    return (
+        LINK_FINGERPRINT_FEATURE_NAMES
+        + tuple(
+            f"node{index}_{suffix}"
+            for index in range(1, probe_node_count + 1)
+            for suffix in _NODE_FEATURE_SUFFIXES
+        )
+        + tuple(f"wifi_{bssid.replace(':', '')}_dbm" for bssid in wifi_bssids)
     )
 
 
@@ -141,6 +150,11 @@ class LinkFingerprintFeatureExtractor:
 
     `probe_node_ids` is the fixed, ordered list of remote nodes (receiver ids).
     A node with no data in the window yields `_missing` flags, never an error.
+
+    `wifi_bssids` is the fixed, ordered list of access points the device itself
+    hears. Each becomes one dBm column (median over the window); an access point
+    not heard in the window reads `NO_SIGNAL_DBM`, never None, so "out of range"
+    stays an ordered value a distance metric can use.
     """
 
     method = LINK_FINGERPRINT_METHOD
@@ -150,6 +164,7 @@ class LinkFingerprintFeatureExtractor:
         *,
         window_duration: timedelta = WINDOW_DURATION,
         probe_node_ids: Sequence[str] = (),
+        wifi_bssids: Sequence[str] = (),
     ) -> None:
         if window_duration <= timedelta(0):
             raise ValueError("window_duration must be positive")
@@ -157,6 +172,9 @@ class LinkFingerprintFeatureExtractor:
         self._probe_node_ids = tuple(probe_node_ids)
         if len(set(self._probe_node_ids)) != len(self._probe_node_ids):
             raise ValueError("probe_node_ids must be unique")
+        self._wifi_bssids = tuple(wifi_bssids)
+        if len(set(self._wifi_bssids)) != len(self._wifi_bssids):
+            raise ValueError("wifi_bssids must be unique")
 
     @property
     def window_duration(self) -> timedelta:
@@ -207,6 +225,12 @@ class LinkFingerprintFeatureExtractor:
             node_values.extend(_aggregate_optional([signal.rtt_jitter_ms for signal in node_signals]))
             node_values.extend(_aggregate_optional([signal.loss_ratio for signal in node_signals]))
 
+        wifi_values: list[float | None] = []
+        wifi_maps = [dict(signal.wifi) for signal in pooled if signal.wifi]
+        for bssid in self._wifi_bssids:
+            heard = [heard_map[bssid] for heard_map in wifi_maps if bssid in heard_map]
+            wifi_values.append(float(median(heard)) if heard else NO_SIGNAL_DBM)
+
         band_counts = Counter(signal.band for signal in pooled if signal.band is not None)
         selected_band: WifiBand | None = None
         if band_counts:
@@ -232,13 +256,16 @@ class LinkFingerprintFeatureExtractor:
             float(selected_band is WifiBand.BAND_6_GHZ),
             float(selected_band is None),
             *node_values,
+            *wifi_values,
         )
         return FeatureVectorV1(
             device_id=device_id,
             method=self.method,
             window_start=window_start,
             window_end=window_end,
-            feature_names=link_fingerprint_feature_names(len(self._probe_node_ids)),
+            feature_names=link_fingerprint_feature_names(
+                len(self._probe_node_ids), self._wifi_bssids
+            ),
             values=values,
             sample_count=len(signals),
         )

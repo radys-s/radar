@@ -25,6 +25,7 @@ from app.probe.arp import discover
 from app.probe.network import DetectedNetwork, detect_network
 from app.probe.ping import PingResult, ping_host
 from app.probe.state import ActiveNetwork
+from app.probe.wifi import read_wifi_scan
 from app.repositories.snapshots import DeviceRepository, SnapshotRepository
 from app.schemas.snapshots import (
     ClientObservationInput,
@@ -93,16 +94,18 @@ class ProbeAgent:
         pinged or stored for it.
         """
         detected = await self._detect()
-        before = (self._state.network_id, self._state.trusted)
+        before = (self._state.network_id, self._state.trusted, self._state.scope)
         if detected is None:
             self._state.network_id = None
             self._state.trusted = False
+            self._state.scope = "lan"
         else:
             async with self._session_factory() as session:
                 network = await NetworkService(session, self._events).observe(detected)
                 self._state.network_id = network.id
                 self._state.trusted = network.trusted
-        if before != (self._state.network_id, self._state.trusted):
+                self._state.scope = network.scope
+        if before != (self._state.network_id, self._state.trusted, self._state.scope):
             self._events.publish(
                 "network.changed",
                 {"network_id": self._state.network_id, "trusted": self._state.trusted},
@@ -145,7 +148,45 @@ class ProbeAgent:
             network_id = self._state.usable_id
         if network_id is None or not self._settings.probe_enabled:
             return 0
+        if self._state.scope == "own_device":
+            return await self.wifi_cycle(network_id)
         return await self.probe_network(network_id)
+
+    async def wifi_cycle(self, network_id: str) -> int:
+        """Own-device network: read only this computer's own Wi-Fi view.
+
+        Nothing is pinged and no neighbour is discovered - the network is not the
+        user's, so the only thing measured is what this machine's radio hears.
+        """
+        scan = await read_wifi_scan()
+        if scan is None or scan.link is None or scan.link.adapter_mac is None:
+            logger.warning(
+                "Own Wi-Fi scan unavailable; check that Wi-Fi is connected and Windows location services are on"
+            )
+            return 0
+        link = scan.link
+        payload = SnapshotCreate(
+            schema_version="1.0",
+            idempotency_key=f"probe-{uuid4()}",
+            captured_at=utc_now(),
+            source=SnapshotSourceInput(
+                source_key=PROBE_SOURCE_KEY,
+                name=PROBE_SOURCE_NAME,
+                kind="local_probe",
+            ),
+            clients=[
+                ClientObservationInput(
+                    mac=link.adapter_mac,
+                    band=link.band,
+                    rx_rate_mbps=link.rx_rate_mbps,
+                    tx_rate_mbps=link.tx_rate_mbps,
+                    wifi_scan=scan.readings(),
+                )
+            ],
+        )
+        async with self._session_factory() as session:
+            await SnapshotService(session, self._events).ingest(payload, network_id)
+        return 1
 
     async def probe_network(self, network_id: str) -> int:
         """Probe every reachable target once; returns how many were recorded."""

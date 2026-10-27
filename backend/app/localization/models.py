@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import StrEnum
 import math
+from collections.abc import Mapping
 from numbers import Real
 from typing import Final, Literal
 from uuid import UUID
@@ -74,11 +75,19 @@ class SignalV1:
     rtt_ms: float | None = None
     rtt_jitter_ms: float | None = None
     loss_ratio: float | None = None
+    # (bssid, dBm) pairs the device itself heard; empty when not measured.
+    wifi: tuple[tuple[str, float], ...] = ()
     schema_version: Literal["1.0"] = field(default=SCHEMA_VERSION_V1, init=False)
 
     def __post_init__(self) -> None:
         if not self.receiver_id.strip():
             raise ValueError("receiver_id must not be empty")
+
+        wifi = tuple(sorted((str(bssid), float(dbm)) for bssid, dbm in dict(self.wifi).items()))
+        for bssid, dbm in wifi:
+            if not bssid or not math.isfinite(dbm) or not -110.0 <= dbm <= -10.0:
+                raise ValueError("wifi readings must be BSSID -> dBm between -110 and -10")
+        object.__setattr__(self, "wifi", wifi)
 
         try:
             kind = SignalKind(self.kind)
@@ -136,7 +145,7 @@ class SignalV1:
                     self.rtt_jitter_ms,
                     self.loss_ratio,
                 )
-            ):
+            ) or self.wifi:
                 raise ValueError("RSSI signals cannot contain link fingerprint fields")
             return
 
@@ -153,7 +162,7 @@ class SignalV1:
                 self.rtt_jitter_ms,
                 self.loss_ratio,
             )
-        ):
+        ) and not self.wifi:
             raise ValueError("an unavailable signal must be represented by an empty signals tuple")
 
     @classmethod
@@ -176,6 +185,7 @@ class SignalV1:
         rtt_ms: float | None = None,
         rtt_jitter_ms: float | None = None,
         loss_ratio: float | None = None,
+        wifi: Mapping[str, float] | None = None,
     ) -> SignalV1:
         return cls(
             kind=SignalKind.LINK_FINGERPRINT,
@@ -187,6 +197,7 @@ class SignalV1:
             rtt_ms=rtt_ms,
             rtt_jitter_ms=rtt_jitter_ms,
             loss_ratio=loss_ratio,
+            wifi=tuple((wifi or {}).items()),
         )
 
 

@@ -41,12 +41,20 @@ class NetworkService:
         await self.session.commit()
         return network
 
-    async def trust(self, network_id: str, *, adopt_legacy: bool) -> Network:
+    async def trust(
+        self, network_id: str, *, adopt_legacy: bool, scope: str = "lan"
+    ) -> Network:
         network = await self.networks.get(network_id)
         if network is None:
             raise NotFoundError("network not found")
+        if network.trusted and network.scope != scope:
+            # A repeated confirmation must not silently switch what Radar measures here.
+            raise ConflictError("network is already confirmed with a different scope")
 
         if adopt_legacy:
+            if scope == "own_device":
+                # Earlier data was measured on a LAN; it cannot belong to an own-device network.
+                raise ConflictError("earlier data cannot be assigned to an own-device network")
             if network.trusted:
                 # Zones may already exist here; merging two sets of rooms by name
                 # is a decision this endpoint must not make silently.
@@ -58,6 +66,7 @@ class NetworkService:
             await self.networks.delete(legacy)
 
         network.trusted = True
+        network.scope = scope
         await self.session.commit()
         self.events.publish("network.changed", {"network_id": network.id, "trusted": True})
         return network

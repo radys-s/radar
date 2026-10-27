@@ -60,6 +60,10 @@ class Network(Base):
     gateway_ip: Mapped[str | None] = mapped_column(String(45))
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     trusted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    # `lan`: the user's own network, other devices may be probed. `own_device`:
+    # a network that is not theirs (a school's eduroam); only this computer's own
+    # Wi-Fi card is read and nobody else is ever contacted.
+    scope: Mapped[str] = mapped_column(String(16), default="lan", server_default="lan", nullable=False)
     first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
 
@@ -128,6 +132,8 @@ class Observation(Base):
     rtt_ms: Mapped[float | None] = mapped_column(Float)
     rtt_jitter_ms: Mapped[float | None] = mapped_column(Float)
     loss_ratio: Mapped[float | None] = mapped_column(Float)
+    # BSSID -> dBm as heard by the device's own Wi-Fi card (`own_device` networks).
+    wifi_scan: Mapped[dict[str, float] | None] = mapped_column(JSON)
 
     device: Mapped[Device] = relationship(back_populates="observations")
     snapshot_batch: Mapped[SnapshotBatch] = relationship(back_populates="observations")
@@ -196,6 +202,7 @@ class CalibrationSample(Base):
     rtt_ms: Mapped[float | None] = mapped_column(Float)
     rtt_jitter_ms: Mapped[float | None] = mapped_column(Float)
     loss_ratio: Mapped[float | None] = mapped_column(Float)
+    wifi_scan: Mapped[dict[str, float] | None] = mapped_column(JSON)
 
     session: Mapped[CalibrationSession] = relationship(back_populates="samples")
 

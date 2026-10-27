@@ -68,9 +68,14 @@ měřicí bod.
 - **Aplikace na vlastních zařízeních**, která hlásí vlastní parametry spojení.
   Nejsilnější signál, ale viz rozhodnutí níž.
 
-## Otevřené rozhodnutí
+## Rozhodnutí o RSSI (vyřešeno 2026-10-27)
 
-Kontrakt projektu vylučuje RSSI. Zařízení, které čte **vlastní** sílu signálu,
-je lokální a legitimní a přesnost by výrazně zvedlo. Ponechat, nebo pravidlo
-uvolnit, je rozhodnutí vlastníka projektu. Odposlech provozu cizích zařízení
-zůstává mimo v každém případě.
+Kontrakt dál vylučuje RSSI **cizích** zařízení a odposlech provozu. Vlastní
+Wi-Fi karta tohoto počítače se číst smí: síť s `scope = own_device` měří jen
+`wifi_scan_v1` (BSSID a dBm okolních AP z `netsh wlan`), nikdy nepinguje ani
+neprochází ARP.
+
+Zjištění z eduroamu: ARP vidí jen bránu a pár hostů (izolace klientů, síť /16),
+metoda pingu tam nemá co měřit a cizí zařízení sondovat nesmíme. Zbývá lokalizovat
+jen vlastní notebook. Přesnost na škole zatím neověřena (kalibrovat 2–3 pokoje ×3,
+číst `/api/v1/accuracy`); když vyjde blízko náhody, napsat sem.

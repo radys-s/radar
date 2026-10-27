@@ -194,6 +194,8 @@ export interface NetworkV1 {
   gateway_mac: string | null;
   gateway_ip: string | null;
   trusted: boolean;
+  /** lan: měří se sousední zařízení; own_device: jen vlastní Wi-Fi karta tohoto počítače. */
+  scope: "lan" | "own_device";
   first_seen_at: ISODateTime;
   last_seen_at: ISODateTime;
 }

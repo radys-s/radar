@@ -72,6 +72,7 @@ class SnapshotService:
                     rtt_ms=client.rtt_ms,
                     rtt_jitter_ms=client.rtt_jitter_ms,
                     loss_ratio=client.loss_ratio,
+                    wifi_scan=client.wifi_scan,
                 )
                 active_session = await self.calibrations.get_active_for_device(device.id, network_id)
                 if active_session is not None:

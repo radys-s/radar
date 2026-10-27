@@ -200,11 +200,16 @@ export const api = {
   getActiveNetwork: (signal?: AbortSignal) =>
     apiFetch<ActiveNetworkV1>("/networks/active", { signal }),
 
-  trustNetwork: (networkId: UUID, adoptLegacy: boolean, csrfToken: string) =>
+  trustNetwork: (
+    networkId: UUID,
+    adoptLegacy: boolean,
+    csrfToken: string,
+    scope: "lan" | "own_device" = "lan",
+  ) =>
     apiFetch<NetworkV1>(`/networks/${encodeURIComponent(networkId)}/trust`, {
       method: "POST",
       headers: { "X-CSRF-Token": csrfToken },
-      body: JSON.stringify({ schema_version: "1.0", adopt_legacy: adoptLegacy }),
+      body: JSON.stringify({ schema_version: "1.0", adopt_legacy: adoptLegacy, scope }),
     }),
 
   getAccuracy: (signal?: AbortSignal) =>

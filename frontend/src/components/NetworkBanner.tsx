@@ -38,12 +38,12 @@ export function NetworkBanner({ active, canManage, csrfToken, onChanged }: Netwo
     );
   }
 
-  async function confirm(adoptLegacy: boolean) {
+  async function confirm(adoptLegacy: boolean, scope: "lan" | "own_device" = "lan") {
     if (network === null) return;
     setBusy(true);
     setError(null);
     try {
-      await api.trustNetwork(network.id, adoptLegacy, csrfToken);
+      await api.trustNetwork(network.id, adoptLegacy, csrfToken, scope);
       onChanged();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Potvrzení se nepodařilo.");
@@ -60,6 +60,10 @@ export function NetworkBanner({ active, canManage, csrfToken, onChanged }: Netwo
           Radar na ní zatím nic neměří ani neukládá. Potvrďte, že je to vaše síť, nebo
           síť, kde smíte měřit. Cizí sítě Radar nesonduje.
         </p>
+        <p>
+          Na cizí síti (škola, eduroam) zvolte „Moje zařízení“: Radar pak čte jen Wi-Fi kartu
+          tohoto počítače a žádná jiná zařízení nikdy neosloví.
+        </p>
         {network.gateway_ip && <code>Brána {network.gateway_ip}</code>}
         {error && <p className="network-banner-error">{error}</p>}
       </div>
@@ -73,6 +77,9 @@ export function NetworkBanner({ active, canManage, csrfToken, onChanged }: Netwo
               Tohle je síť, na které jsem dosud měřil
             </button>
           )}
+          <button className="button button-secondary" disabled={busy} onClick={() => void confirm(false, "own_device")} type="button">
+            Moje zařízení na cizí síti (měří jen tento počítač)
+          </button>
         </div>
       ) : (
         <p>Potvrdit síť může jen správce.</p>

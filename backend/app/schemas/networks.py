@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import Field, field_validator
@@ -15,6 +16,7 @@ class NetworkRead(ApiModel):
     gateway_mac: str | None
     gateway_ip: str | None
     trusted: bool
+    scope: Literal["lan", "own_device"] = "lan"
     first_seen_at: datetime
     last_seen_at: datetime
 
@@ -31,6 +33,9 @@ class ActiveNetworkRead(ApiModel):
 class NetworkTrust(ApiModel):
     schema_version: SchemaVersion
     adopt_legacy: bool = False
+    # "own_device": a network that is not the user's (school, hotel). Radar then
+    # reads only this computer's own Wi-Fi view and never contacts other devices.
+    scope: Literal["lan", "own_device"] = "lan"
 
 
 class NetworkRename(ApiModel):

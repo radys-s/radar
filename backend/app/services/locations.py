@@ -195,6 +195,7 @@ class LocationService:
                 rtt_ms=value.rtt_ms,
                 rtt_jitter_ms=value.rtt_jitter_ms,
                 loss_ratio=value.loss_ratio,
+                wifi=value.wifi_scan or None,
             ),
         )
 

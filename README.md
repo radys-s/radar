@@ -44,6 +44,15 @@ Radar pozná síť podle MAC adresy výchozí brány. Zóny, měření a kalibra
 - **Omezení:** výměna routeru je pro Radar nová síť. Aktivní VPN může skrýt bránu, pak se síť nerozpozná a nic se neměří.
 - Potvrdit síť může jen správce.
 
+## Cizí sítě (eduroam)
+
+Na škole ani v kanceláři Radar cizí zařízení nesonduje. Místo toho zvolte v horní liště „Moje zařízení na cizí síti“. Síť pak dostane rozsah `own_device`:
+
+- Radar čte jen Wi-Fi kartu tohoto počítače (`netsh wlan`): připojené AP, sílu signálu a okolní AP. Nic nepinguje, neprochází ARP a nic neodposlouchává.
+- Poloha vychází z vektoru síly signálu okolních AP (`wifi_scan_v1`); kalibrace a stránka Přesnost fungují stejně jako jinde.
+- Windows musí mít zapnuté Polohové služby, jinak `netsh` okolní AP nevypíše. Admin práva nejsou potřeba.
+- Omezení: lokalizuje se jen tento počítač; eduroam může přepínat AP i pásmo, a sken trvá několik sekund. Převzetí starých dat (`adopt_legacy`) se u tohoto rozsahu odmítne.
+
 ## Přesnost
 
 Stránka **Přesnost** ověřuje odhad metodou leave-one-session-out: každé dokončené měření se posoudí modelem, který ho při učení neviděl. Ukáže úspěšnost po místnostech a matici záměn. Aby šlo něco spočítat, potřebuje každý pokoj aspoň dvě dokončená měření pořízená v různou dobu. Jinak Radar místo čísel napíše, že data nestačí.

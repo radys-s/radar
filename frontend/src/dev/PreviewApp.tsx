@@ -141,7 +141,7 @@ const activeNetwork: ActiveNetworkV1 = {
   network: netParam === "unknown" ? null : {
     schema_version: "1.0", id: "n1", name: netParam === "untrusted" ? "Síť 10.90.0.1" : "Doma",
     gateway_mac: "5c:8a:38:b3:46:a6", gateway_ip: "10.90.0.1",
-    trusted: netParam !== "untrusted", first_seen_at: iso(1000), last_seen_at: iso(1),
+    trusted: netParam !== "untrusted", scope: "lan", first_seen_at: iso(1000), last_seen_at: iso(1),
   },
 };
 

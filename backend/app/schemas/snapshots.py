@@ -35,11 +35,25 @@ class ClientObservationInput(ApiModel):
     rtt_ms: float | None = Field(default=None, ge=0)
     rtt_jitter_ms: float | None = Field(default=None, ge=0)
     loss_ratio: float | None = Field(default=None, ge=0, le=1)
+    # BSSID -> dBm heard by the device itself; only sent for own-device networks.
+    wifi_scan: dict[str, float] | None = Field(default=None, max_length=256)
 
     @field_validator("mac")
     @classmethod
     def validate_mac(cls, value: str) -> str:
         return normalize_mac(value)
+
+    @field_validator("wifi_scan")
+    @classmethod
+    def validate_wifi_scan(cls, value: dict[str, float] | None) -> dict[str, float] | None:
+        if not value:
+            return None
+        readings: dict[str, float] = {}
+        for bssid, dbm in value.items():
+            if not -110.0 <= dbm <= -10.0:
+                raise ValueError("wifi_scan readings must be between -110 and -10 dBm")
+            readings[normalize_mac(bssid)] = float(dbm)
+        return readings
 
     @field_validator("ip")
     @classmethod

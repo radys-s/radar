@@ -12,6 +12,7 @@ const network: NetworkV1 = {
   gateway_mac: "5c:8a:38:b3:46:a6",
   gateway_ip: "10.90.0.1",
   trusted: false,
+  scope: "lan",
   first_seen_at: "2026-09-30T10:00:00Z",
   last_seen_at: "2026-09-30T10:00:00Z",
 };
@@ -44,7 +45,16 @@ test("starší data nabídnou převzetí a pošlou adopt_legacy", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Tohle je síť, na které jsem dosud měřil" }));
 
   await waitFor(() => expect(onChanged).toHaveBeenCalled());
-  expect(trust).toHaveBeenCalledWith("n1", true, "csrf");
+  expect(trust).toHaveBeenCalledWith("n1", true, "csrf", "lan");
+});
+
+test("cizí síť lze potvrdit jako vlastní zařízení bez převzetí dat", async () => {
+  const trust = vi.spyOn(api, "trustNetwork").mockResolvedValue({ ...network, trusted: true, scope: "own_device" });
+  renderBanner(active({ legacy_available: true }));
+
+  await userEvent.click(screen.getByRole("button", { name: /Moje zařízení na cizí síti/ }));
+
+  await waitFor(() => expect(trust).toHaveBeenCalledWith("n1", false, "csrf", "own_device"));
 });
 
 test("nová síť se potvrdí bez převzetí starých dat", async () => {
@@ -53,7 +63,7 @@ test("nová síť se potvrdí bez převzetí starých dat", async () => {
 
   await userEvent.click(screen.getByRole("button", { name: "Tohle je nová síť" }));
 
-  await waitFor(() => expect(trust).toHaveBeenCalledWith("n1", false, "csrf"));
+  await waitFor(() => expect(trust).toHaveBeenCalledWith("n1", false, "csrf", "lan"));
 });
 
 test("chybu potvrzení ukáže a nepřenačítá data", async () => {

@@ -62,6 +62,7 @@ class CalibrationRepository:
                 rtt_ms=observation.rtt_ms,
                 rtt_jitter_ms=observation.rtt_jitter_ms,
                 loss_ratio=observation.loss_ratio,
+                wifi_scan=observation.wifi_scan,
             )
         )
         await self.session.flush()

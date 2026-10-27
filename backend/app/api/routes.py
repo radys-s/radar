@@ -347,12 +347,13 @@ async def trust_network(
     _admin: AdminCsrfDependency,
 ) -> NetworkRead:
     network = await NetworkService(session, request.app.state.events).trust(
-        str(network_id), adopt_legacy=payload.adopt_legacy
+        str(network_id), adopt_legacy=payload.adopt_legacy, scope=payload.scope
     )
     state = request.app.state.active_network
     if state.network_id == network.id:
         # Effective immediately, not on the next probe cycle.
         state.trusted = True
+        state.scope = network.scope
     return NetworkRead.model_validate(network)
 
 

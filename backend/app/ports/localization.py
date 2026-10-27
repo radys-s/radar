@@ -14,6 +14,8 @@ class LinkFingerprint:
     rtt_ms: float | None = None
     rtt_jitter_ms: float | None = None
     loss_ratio: float | None = None
+    # BSSID -> dBm as heard by the device itself (own-device networks only).
+    wifi: dict[str, float] | None = None
 
 
 @dataclass(frozen=True, slots=True)

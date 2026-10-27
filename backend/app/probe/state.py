@@ -16,6 +16,8 @@ class ActiveNetwork:
 
     network_id: str | None = None
     trusted: bool = False
+    # "own_device": only this computer's own Wi-Fi view is read, nothing is pinged.
+    scope: str = "lan"
 
     @property
     def usable_id(self) -> str | None:

@@ -56,8 +56,23 @@ class LinkFingerprintLocalizationAdapter:
                 if item.probe_node
             }
         )
+        # Same idea for access points the device itself hears: the column set is
+        # every BSSID seen on either side, so one that is out of range right now
+        # keeps its column (at the no-signal floor).
+        wifi_bssids = sorted(
+            {
+                bssid
+                for item in (
+                    *current_measurements,
+                    *(m for window in calibration_windows for m in window.measurements),
+                )
+                for bssid in (item.fingerprint.wifi or {})
+            }
+        )
         extractor = LinkFingerprintFeatureExtractor(
-            window_duration=self._window_duration, probe_node_ids=node_ids
+            window_duration=self._window_duration,
+            probe_node_ids=node_ids,
+            wifi_bssids=wifi_bssids,
         )
         model_store = InMemoryModelStore()
         core_windows = tuple(self._calibration_window(window, UUID(device_id)) for window in calibration_windows)
@@ -124,7 +139,7 @@ class LinkFingerprintLocalizationAdapter:
                 fingerprint.rtt_jitter_ms,
                 fingerprint.loss_ratio,
             )
-        )
+        ) or bool(fingerprint.wifi)
         signals = (
             (
                 SignalV1.link_fingerprint(
@@ -136,6 +151,7 @@ class LinkFingerprintLocalizationAdapter:
                     rtt_ms=fingerprint.rtt_ms,
                     rtt_jitter_ms=fingerprint.rtt_jitter_ms,
                     loss_ratio=fingerprint.loss_ratio,
+                    wifi=fingerprint.wifi,
                 ),
             )
             if has_signal

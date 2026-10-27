@@ -17,7 +17,7 @@ def _carries_signal(sample) -> bool:
     Router snapshots contribute link rates and probe snapshots contribute
     latency; either alone is a legitimate calibration sample.
     """
-    return any(
+    return bool(sample.wifi_scan) or any(
         value is not None
         for value in (
             sample.link_rate_mbps,
@@ -78,7 +78,7 @@ class CalibrationService:
         if window_sample_count < self.minimum_samples_per_session:
             raise ValidationError(
                 f"calibration session requires at least {self.minimum_samples_per_session} measurements "
-                f"(link rates or round-trip times) within {self.calibration_window_seconds} seconds; "
+                f"(link rates, round-trip times or Wi-Fi signal) within {self.calibration_window_seconds} seconds; "
                 "keep the device connected to this network and let the measurement run a little longer"
             )
         calibration.status = "completed"
