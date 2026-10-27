@@ -76,6 +76,11 @@ class Device(Base):
     reported_name: Mapped[str | None] = mapped_column(String(255))
     first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # Set when the user says this MAC is the same hardware as another device
+    # (phones rotate their MAC); new observations of it land on the target.
+    merged_into_id: Mapped[str | None] = mapped_column(
+        ForeignKey("devices.id", ondelete="RESTRICT", name="fk_devices_merged_into")
+    )
 
     observations: Mapped[list[Observation]] = relationship(back_populates="device")
 

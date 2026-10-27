@@ -19,7 +19,7 @@ from app.core.errors import AuthorizationError
 from app.core.time import utc_now
 from app.schemas.accuracy import AccuracyReport
 from app.schemas.calibrations import CalibrationSessionCreate, CalibrationSessionRead
-from app.schemas.devices import DeviceHistory, DeviceRead
+from app.schemas.devices import DeviceHistory, DeviceMerge, DeviceRead
 from app.schemas.locations import LocationEstimate
 from app.schemas.networks import ActiveNetworkRead, NetworkRead, NetworkRename, NetworkTrust
 from app.schemas.probe_nodes import ProbeNodeCreate, ProbeNodeCreated, ProbeNodeRead, ProbeTargets
@@ -199,6 +199,24 @@ async def device_history(
     ).history(str(device_id), limit)
 
 
+@router.post("/devices/{device_id}/merge", response_model=DeviceRead)
+async def merge_device(
+    device_id: UUID,
+    payload: DeviceMerge,
+    session: SessionDependency,
+    request: Request,
+    network_id: RequiredNetworkDependency,
+    _admin: AdminCsrfDependency,
+) -> DeviceRead:
+    result = await DeviceService(
+        session,
+        network_id,
+        stale_after_seconds=request.app.state.settings.stale_after_seconds,
+    ).merge(str(device_id), str(payload.target_id))
+    request.app.state.events.publish("device.merged", {"device_id": str(payload.target_id)})
+    return result
+
+
 @router.get("/zones", response_model=list[ZoneRead])
 async def list_zones(
     session: SessionDependency,
@@ -233,6 +251,21 @@ async def start_calibration(
     network_id: RequiredNetworkDependency,
 ) -> CalibrationSessionRead:
     return await CalibrationService(session, request.app.state.events, network_id).start(payload)
+
+
+@router.post(
+    "/calibrations/confirm",
+    response_model=CalibrationSessionRead,
+    status_code=status.HTTP_201_CREATED,
+)
+async def confirm_calibration(
+    payload: CalibrationSessionCreate,
+    session: SessionDependency,
+    request: Request,
+    _admin: AdminCsrfDependency,
+    network_id: RequiredNetworkDependency,
+) -> CalibrationSessionRead:
+    return await CalibrationService(session, request.app.state.events, network_id).confirm(payload)
 
 
 @router.get("/calibrations/sessions", response_model=list[CalibrationSessionRead])

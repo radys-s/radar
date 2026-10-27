@@ -134,6 +134,22 @@ export function CalibrationWizard({
     }
   }
 
+  async function confirmHere() {
+    if (!selectedDeviceId || !selectedZoneId || !canStart) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setSession(await api.confirmCalibration(selectedDeviceId, selectedZoneId, csrfToken));
+      onCalibrationChanged();
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : "Měření se nepodařilo uložit jako zónu.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function stopCollection() {
     if (!session) return;
     setBusy(true);
@@ -254,6 +270,15 @@ export function CalibrationWizard({
               <span>3 · Sběr</span>
               <button className="button button-primary" disabled={!canStart || busy} onClick={startCollection} type="button">
                 {busy ? "Spouštím…" : "Spustit kalibraci"}
+              </button>
+              <button
+                className="button button-secondary"
+                disabled={!canStart || busy}
+                onClick={confirmHere}
+                title="Uloží posledních 30 s měření tohoto zařízení jako vzorky vybrané zóny"
+                type="button"
+              >
+                Jsem tady
               </button>
             </div>
           </div>

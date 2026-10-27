@@ -7,6 +7,7 @@ Append-only deník velkých kroků. Aktuální stav viz `docs/ROADMAP.md`.
 | Datum čas | Okno/branch | Krok |
 |---|---|---|
 | 2026-10-27 | bidnej / `bidnej/eduroam-wifi-scan` | Vlastní Wi-Fi příznaky pro cizí sítě (eduroam), `wifi_scan_v1` |
+| 2026-10-27 | bidnej / `bidnej/eduroam-wifi-scan` | Fáze 2: sloučení zařízení a „Jsem tady“ |
 
 ## 2026-10-27 — bidnej: Radar na eduroamu (`own_device`)
 
@@ -25,3 +26,15 @@ Append-only deník velkých kroků. Aktuální stav viz `docs/ROADMAP.md`.
 **Co nefunguje / neověřeno.** Přesnost na skutečné škole neověřena. Živé zobrazení BSSID/RSSI na stránce Dosah chybí (potřebuje endpoint). Fáze 2 (identita přes náhodné MAC, tlačítko „jsem tady“, registr adaptérů routerů) se nedělala.
 
 **Další krok.** Na škole potvrdit síť jako „Moje zařízení“, zkalibrovat 2–3 pokoje ×3 a přečíst `/api/v1/accuracy`; výsledek zapsat do ROADMAP.
+
+## 2026-10-27 — bidnej: Fáze 2, identita zařízení a „Jsem tady“
+
+**Proč.** Telefony střídají náhodnou MAC, takže jedno zařízení se rozpadne na víc a historie i kalibrace se tříští. Ruční kalibrace start/stop je navíc zdlouhavá.
+
+**Co přistálo.**
+- Sloučení zařízení: `devices.merged_into_id` (migrace `0007`), `POST /devices/{id}/merge`. Historie a kalibrace se přesunou na cíl, stará MAC se dál překládá na cíl, sloučené zařízení zmizí ze seznamu. Aktivní kalibrace zdroje se zruší, pokud cíl už jednu má. Duplicitní pozorování ze stejného snapshotu zůstane u skrytého zdroje.
+- „Jsem tady“: `POST /calibrations/confirm` vytvoří hotovou relaci z pozorování posledních 30 s, která nesou signál (min. 4, jinak 422; 409 při běžící relaci). V UI tlačítko v průvodci kalibrací.
+
+**Ověření.** Backend testy (sloučení 4, potvrzení 4, migrace) a frontend 32 testů zelené, ESLint a `tsc -b` bez chyb.
+
+**Další krok.** Registr adaptérů routerů, stránka „Mapa sítě“, vzhled.

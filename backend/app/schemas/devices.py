@@ -26,3 +26,7 @@ class DeviceHistory(ApiModel):
     schema_version: SchemaVersion = SCHEMA_VERSION
     device_id: UUID
     observations: list[ObservationRead]
+
+
+class DeviceMerge(ApiModel):
+    target_id: UUID

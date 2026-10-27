@@ -196,7 +196,11 @@ function AuthenticatedApp({
         />
       )}
       {activePage === "devices" && (
-        <DevicesPage devices={devices} onOpenSource={() => navigate("source")} />
+        <DevicesPage
+          devices={devices}
+          onOpenSource={() => navigate("source")}
+          csrfToken={session.csrf_token}
+        />
       )}
       {activePage === "range" && (
         <RangePage

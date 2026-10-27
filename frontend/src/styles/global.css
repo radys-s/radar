@@ -1067,3 +1067,9 @@ input::placeholder { color: #a0a7a1; }
 .accuracy-table td[data-correct="false"]:not([data-empty="true"]) { color: var(--rose); background: var(--rose-soft); font-weight: 700; }
 .accuracy-table td[data-empty="true"] { color: var(--muted-light); }
 @media (max-width: 720px) { .network-banner { flex-direction: column; align-items: stretch; } }
+
+.merge-panel { display: grid; gap: 12px; margin: 0 0 14px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-raised); }
+.merge-panel p { margin: 0; font-size: 13px; }
+.merge-panel label { display: grid; gap: 6px; }
+.merge-panel select { min-height: 38px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); font-size: 13px; background: var(--surface); color: inherit; }
+.merge-actions { display: flex; flex-wrap: wrap; gap: 8px; }

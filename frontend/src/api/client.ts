@@ -173,6 +173,13 @@ export const api = {
       body: JSON.stringify(input),
     }),
 
+  mergeDevice: (sourceId: UUID, targetId: UUID, csrfToken: string) =>
+    apiFetch<DeviceV1>(`/devices/${encodeURIComponent(sourceId)}/merge`, {
+      method: "POST",
+      headers: { "X-CSRF-Token": csrfToken },
+      body: JSON.stringify({ target_id: targetId }),
+    }),
+
   getCalibrationSessions: async (signal?: AbortSignal) =>
     unwrapCollection(
       await apiFetch<
@@ -182,6 +189,17 @@ export const api = {
 
   startCalibration: (deviceId: UUID, zoneId: UUID, csrfToken: string) =>
     apiFetch<CalibrationSessionV1>("/calibrations/sessions", {
+      method: "POST",
+      headers: { "X-CSRF-Token": csrfToken },
+      body: JSON.stringify({
+        schema_version: "1.0",
+        device_id: deviceId,
+        zone_id: zoneId,
+      }),
+    }),
+
+  confirmCalibration: (deviceId: UUID, zoneId: UUID, csrfToken: string) =>
+    apiFetch<CalibrationSessionV1>("/calibrations/confirm", {
       method: "POST",
       headers: { "X-CSRF-Token": csrfToken },
       body: JSON.stringify({

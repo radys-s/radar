@@ -9,9 +9,10 @@ import { StatusBadge } from "./StatusBadge";
 
 interface DeviceTableProps {
   devices: DeviceV1[];
+  onMerge?: (device: DeviceV1) => void;
 }
 
-export function DeviceTable({ devices }: DeviceTableProps) {
+export function DeviceTable({ devices, onMerge }: DeviceTableProps) {
   return (
     <div className="table-wrap">
       <table>
@@ -23,6 +24,7 @@ export function DeviceTable({ devices }: DeviceTableProps) {
             <th>Rychlosti spojení</th>
             <th>Stav</th>
             <th>Naposledy viděno</th>
+            {onMerge && <th><span className="visually-hidden">Akce</span></th>}
           </tr>
         </thead>
         <tbody>
@@ -49,6 +51,13 @@ export function DeviceTable({ devices }: DeviceTableProps) {
               </td>
               <td><StatusBadge active={device.active} /></td>
               <td>{formatRelativeTime(device.last_seen_at)}</td>
+              {onMerge && (
+                <td>
+                  <button className="button button-secondary" onClick={() => onMerge(device)} type="button">
+                    Stejné zařízení…
+                  </button>
+                </td>
+              )}
             </tr>
           ))}
         </tbody>

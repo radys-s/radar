@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { api } from "../../api/client";
 import type { DeviceV1 } from "../../api/types";
 import type { ApiResource } from "../../hooks/useApiResource";
 import { AsyncState, EmptyState } from "../../components/AsyncState";
@@ -6,14 +7,43 @@ import { DeviceTable } from "../../components/DeviceTable";
 import { PageHeader } from "../../components/PageHeader";
 import { RefreshIcon } from "../../components/icons";
 import { Reveal } from "../../motion/Reveal";
+import { normalizeMac } from "../../utils/format";
 
 interface DevicesPageProps {
   devices: ApiResource<DeviceV1[]>;
   onOpenSource?: () => void;
+  csrfToken?: string;
 }
 
-export function DevicesPage({ devices, onOpenSource }: DevicesPageProps) {
+export function DevicesPage({ devices, onOpenSource, csrfToken }: DevicesPageProps) {
   const [searchQuery, setSearchQuery] = useState("");
+  const [mergeSource, setMergeSource] = useState<DeviceV1 | null>(null);
+  const [mergeTarget, setMergeTarget] = useState("");
+  const [mergeError, setMergeError] = useState<string | null>(null);
+  const [merging, setMerging] = useState(false);
+
+  const mergeCandidates = devices.data?.filter((device) => device.id !== mergeSource?.id) ?? [];
+
+  const openMerge = (device: DeviceV1) => {
+    setMergeSource(device);
+    setMergeTarget("");
+    setMergeError(null);
+  };
+
+  const confirmMerge = async () => {
+    if (!mergeSource || !mergeTarget || !csrfToken) return;
+    setMerging(true);
+    setMergeError(null);
+    try {
+      await api.mergeDevice(mergeSource.id, mergeTarget, csrfToken);
+      setMergeSource(null);
+      devices.reload();
+    } catch (error) {
+      setMergeError(error instanceof Error ? error.message : "Sloučení se nepovedlo.");
+    } finally {
+      setMerging(false);
+    }
+  };
 
   const filteredDevices = devices.data?.filter((device) => {
     const query = searchQuery.toLowerCase().trim();
@@ -63,6 +93,44 @@ export function DevicesPage({ devices, onOpenSource }: DevicesPageProps) {
             )}
           </span>
         </label>
+        {mergeSource && (
+          <div className="merge-panel" role="group" aria-label="Sloučit zařízení">
+            <p>
+              Telefony mění MAC adresu. Historie zařízení{" "}
+              <strong>{mergeSource.reported_name || normalizeMac(mergeSource.mac)}</strong> se přesune
+              k vybranému zařízení a stará adresa se bude vždy přiřazovat k němu.
+            </p>
+            <label htmlFor="merge-target">
+              <span className="search-label">Je to stejné zařízení jako</span>
+              <select
+                id="merge-target"
+                value={mergeTarget}
+                onChange={(event) => setMergeTarget(event.target.value)}
+              >
+                <option value="">Vyberte zařízení…</option>
+                {mergeCandidates.map((device) => (
+                  <option key={device.id} value={device.id}>
+                    {device.reported_name || "Neznámé zařízení"} · {normalizeMac(device.mac)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {mergeError && <p role="alert" className="form-error">{mergeError}</p>}
+            <div className="merge-actions">
+              <button
+                className="button"
+                disabled={!mergeTarget || merging}
+                onClick={confirmMerge}
+                type="button"
+              >
+                Sloučit
+              </button>
+              <button className="button button-secondary" onClick={() => setMergeSource(null)} type="button">
+                Zrušit
+              </button>
+            </div>
+          </div>
+        )}
         <AsyncState resource={devices} loadingLabel="Načítám zařízení…">
           {(items) => items.length === 0 ? (
             <EmptyState
@@ -74,7 +142,7 @@ export function DevicesPage({ devices, onOpenSource }: DevicesPageProps) {
                 </button>
               )}
             />
-          ) : <DeviceTable devices={filteredDevices} />}
+          ) : <DeviceTable devices={filteredDevices} onMerge={csrfToken ? openMerge : undefined} />}
         </AsyncState>
       </Reveal>
     </div>

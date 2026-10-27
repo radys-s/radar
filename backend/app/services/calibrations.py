@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+from datetime import timedelta
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ConflictError, NotFoundError, ValidationError
 from app.core.time import ensure_utc, utc_now
 from app.events import EventBroker
 from app.repositories.calibrations import CalibrationRepository
-from app.repositories.snapshots import DeviceRepository
+from app.repositories.snapshots import DeviceRepository, SnapshotRepository
 from app.repositories.zones import ZoneRepository
 from app.schemas.calibrations import CalibrationSessionCreate, CalibrationSessionRead
 
@@ -39,6 +41,7 @@ class CalibrationService:
         self.events = events
         self.calibrations = CalibrationRepository(session)
         self.devices = DeviceRepository(session)
+        self.snapshots = SnapshotRepository(session)
         self.zones = ZoneRepository(session)
 
     async def start(self, payload: CalibrationSessionCreate) -> CalibrationSessionRead:
@@ -58,6 +61,45 @@ class CalibrationService:
         calibration = await self.calibrations.create(device_id=device_id, zone_id=zone_id)
         await self.session.commit()
         self.events.publish("calibration.started", {"session_id": calibration.id})
+        return await self._read(calibration)
+
+    async def confirm(self, payload: CalibrationSessionCreate) -> CalibrationSessionRead:
+        """"Yes, I'm here": label what the device measured over the last window as `zone`.
+
+        Builds an already-completed session from the recent observations, so the
+        user can teach the radar one room at a time without a start/stop dance.
+        """
+        device_id = str(payload.device_id)
+        zone_id = str(payload.zone_id)
+        if await self.devices.get_in_network(device_id, self.network_id) is None:
+            raise NotFoundError("device not found")
+        zone = await self.zones.get(zone_id)
+        if zone is None or zone.network_id != self.network_id:
+            raise NotFoundError("zone not found")
+        if await self.calibrations.get_active_for_device(device_id) is not None:
+            raise ConflictError("device has an active calibration session; stop it first")
+
+        horizon = utc_now() - timedelta(seconds=self.calibration_window_seconds)
+        recent = [
+            observation
+            for observation in await self.snapshots.history_for_device(device_id, self.network_id, 200)
+            if ensure_utc(observation.captured_at) >= horizon and _carries_signal(observation)
+        ]
+        if len(recent) < self.minimum_samples_per_session:
+            raise ValidationError(
+                f"at least {self.minimum_samples_per_session} measurements from the last "
+                f"{self.calibration_window_seconds} seconds are needed; wait a little and try again"
+            )
+        calibration = await self.calibrations.create(device_id=device_id, zone_id=zone_id)
+        for observation in sorted(recent, key=lambda item: ensure_utc(item.captured_at)):
+            await self.calibrations.add_sample_from_observation(calibration, observation)
+        calibration.status = "completed"
+        calibration.stopped_at = utc_now()
+        await self.session.commit()
+        self.events.publish(
+            "calibration.completed",
+            {"session_id": calibration.id, "sample_count": len(recent)},
+        )
         return await self._read(calibration)
 
     async def stop(self, session_id: str) -> CalibrationSessionRead:

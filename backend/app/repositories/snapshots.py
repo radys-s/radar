@@ -87,6 +87,9 @@ class DeviceRepository:
         self, *, mac: str, reported_name: str | None, captured_at
     ) -> Device:
         device = await self.get_by_mac(mac)
+        while device is not None and device.merged_into_id is not None:
+            # A merged MAC reports as the device it was merged into.
+            device = await self.get(device.merged_into_id)
         if device is None:
             device = Device(
                 mac=mac,
@@ -128,7 +131,7 @@ class DeviceRepository:
                 func.max(Observation.captured_at),
             )
             .join(Observation, Observation.device_id == Device.id)
-            .where(Observation.network_id == network_id)
+            .where(Observation.network_id == network_id, Device.merged_into_id.is_(None))
             .group_by(Device.id)
             .order_by(func.max(Observation.captured_at).desc())
         )

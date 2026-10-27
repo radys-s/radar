@@ -3,12 +3,12 @@ from __future__ import annotations
 from datetime import timedelta
 from uuid import UUID
 
-from sqlalchemy import select, func
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import NotFoundError
+from app.core.errors import ConflictError, NotFoundError
 from app.core.time import ensure_utc, utc_now
-from app.db.models import Observation
+from app.db.models import CalibrationSession, Observation
 from app.repositories.snapshots import DeviceRepository, SnapshotRepository
 from app.schemas.devices import DeviceHistory, DeviceRead
 from app.schemas.snapshots import ObservationRead
@@ -86,3 +86,63 @@ class DeviceService:
             device_id=device.id,
             observations=[ObservationRead.model_validate(observation) for observation in observations],
         )
+
+    async def merge(self, source_id: str, target_id: str) -> DeviceRead:
+        """Declare `source_id` to be the same hardware as `target_id`.
+
+        Phones rotate their MAC, so one device shows up as several. Its history
+        and calibration move to the target; the old MAC keeps resolving to the
+        target for every future observation.
+        """
+        if source_id == target_id:
+            raise ConflictError("a device cannot be merged into itself")
+        source = await self.devices.get(source_id)
+        target = await self.devices.get(target_id)
+        if source is None or target is None:
+            raise NotFoundError("device not found")
+        if source.merged_into_id is not None or target.merged_into_id is not None:
+            raise ConflictError("device is already merged")
+        for device in (source, target):
+            if await self.devices.get_in_network(device.id, self.network_id) is None:
+                raise NotFoundError("device not found")
+
+        # Both MACs seen in one snapshot already have an observation each there;
+        # the source's duplicate stays behind rather than overwrite the target's.
+        taken = select(Observation.snapshot_batch_id).where(Observation.device_id == target.id)
+        await self.session.execute(
+            update(Observation)
+            .where(
+                Observation.device_id == source.id,
+                Observation.snapshot_batch_id.not_in(taken),
+            )
+            .values(device_id=target.id)
+        )
+        # Only one active session per device may exist.
+        target_active = await self.session.scalar(
+            select(CalibrationSession.id).where(
+                CalibrationSession.device_id == target.id, CalibrationSession.status == "active"
+            )
+        )
+        if target_active is not None:
+            await self.session.execute(
+                update(CalibrationSession)
+                .where(CalibrationSession.device_id == source.id, CalibrationSession.status == "active")
+                .values(status="cancelled", stopped_at=utc_now())
+            )
+        await self.session.execute(
+            update(CalibrationSession)
+            .where(CalibrationSession.device_id == source.id)
+            .values(device_id=target.id)
+        )
+
+        if ensure_utc(source.first_seen_at) < ensure_utc(target.first_seen_at):
+            target.first_seen_at = source.first_seen_at
+        if ensure_utc(source.last_seen_at) > ensure_utc(target.last_seen_at):
+            target.last_seen_at = source.last_seen_at
+        if target.reported_name is None:
+            target.reported_name = source.reported_name
+        source.merged_into_id = target.id
+        await self.session.commit()
+        target_id = target.id
+        listed = await self.list_devices()
+        return next(item for item in listed if str(item.id) == target_id)
