@@ -39,13 +39,13 @@ měřicí bod.
 
 ## Fáze 2 — lepší data z toho, co už je, zdarma
 
-- **Identita zařízení přes náhodné MAC** — spojení podle hostname, IP a ručně
+- **Identita zařízení přes náhodné MAC** (hotovo 2026-10-27) — spojení podle hostname, IP a ručně
   („tohle je stejný telefon"), ať historie přežije rotaci adresy.
-- **Průběžné učení** — tlačítko „ano, jsem tady" u živého odhadu přidá
+- **Průběžné učení** (hotovo 2026-10-27) — tlačítko „ano, jsem tady" u živého odhadu přidá
   označený vzorek bez formální kalibrace.
 - **Mesh / víc AP** — když router ukazuje, ke kterému AP je klient připojený,
   je to samo o sobě informace o místnosti.
-- **Adaptéry routerů** — `parsers/<router>.js` + registr. Další router = nový
+- **Adaptéry routerů** (hotovo 2026-10-27) — `parsers/<router>.js` + registr. Další router = nový
   soubor, ne přepis.
 
 ## Fáze 3 — prolomit limit jednoho bodu (~200–500 Kč)

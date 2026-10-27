@@ -9,13 +9,14 @@ import {
   GuideIcon,
   HistoryIcon,
   LogoutIcon,
+  MapIcon,
   OverviewIcon,
   RangeIcon,
   ZoneIcon,
   SourceIcon,
 } from "./icons";
 
-export type PageId = "overview" | "devices" | "range" | "zones" | "history" | "accuracy" | "source" | "guide" | "admin";
+export type PageId = "overview" | "map" | "devices" | "range" | "zones" | "history" | "accuracy" | "source" | "guide" | "admin";
 
 interface NavigationItem {
   id: PageId;
@@ -25,6 +26,7 @@ interface NavigationItem {
 
 const baseNavigation: NavigationItem[] = [
   { id: "overview", label: "Přehled", icon: OverviewIcon },
+  { id: "map", label: "Mapa sítě", icon: MapIcon },
   { id: "devices", label: "Zařízení", icon: DeviceIcon },
   { id: "range", label: "Dosah", icon: RangeIcon },
   { id: "zones", label: "Zóny", icon: ZoneIcon },

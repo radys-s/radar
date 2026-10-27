@@ -1073,3 +1073,30 @@ input::placeholder { color: #a0a7a1; }
 .merge-panel label { display: grid; gap: 6px; }
 .merge-panel select { min-height: 38px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); font-size: 13px; background: var(--surface); color: inherit; }
 .merge-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Mapa sítě */
+.network-map-note { margin: 0 0 16px; }
+.network-map-layout { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(240px, 1fr); gap: 24px; align-items: start; }
+.network-map { width: 100%; max-width: 640px; aspect-ratio: 1; margin-inline: auto; display: block; }
+.network-sector { fill: var(--sector-accent); fill-opacity: .09; stroke: var(--sector-accent); stroke-opacity: .35; stroke-width: .3; }
+.network-ring { fill: none; stroke: var(--line); stroke-width: .25; stroke-dasharray: 1 1.2; }
+.network-link { stroke: var(--line); stroke-width: .3; }
+.network-server circle { fill: var(--night); stroke: var(--acid-strong); stroke-width: .6; }
+.network-server text { fill: var(--acid); font-size: 4.5px; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
+.network-node { cursor: pointer; outline: none; }
+.network-node circle { fill: var(--surface-raised); stroke: var(--sector-accent, var(--green)); stroke-width: .7; transition: r .2s var(--ease-out), fill .2s; }
+.network-node[data-active="false"] circle { stroke-dasharray: 1 .8; opacity: .55; }
+.network-node:hover circle, .network-node[data-selected="true"] circle { fill: var(--green-soft); r: 3.2; }
+.network-node:focus-visible circle { stroke: var(--ink); stroke-width: 1.2; }
+.network-node text { fill: var(--ink-soft); font-size: 2.6px; text-anchor: middle; pointer-events: none; }
+.network-legend { display: grid; gap: 16px; }
+.network-server-card { display: grid; gap: 2px; }
+.network-server-card, .network-detail { padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-raised); font-size: 13px; }
+.network-sector-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.network-sector-list li { display: flex; align-items: center; gap: 8px; }
+.network-swatch { width: 12px; height: 12px; border-radius: 3px; background: var(--sector-accent); flex: none; }
+.network-detail { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; }
+.network-detail dt { color: var(--muted); }
+.network-detail dd { margin: 0; }
+.network-hint { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+@media (max-width: 860px) { .network-map-layout { grid-template-columns: 1fr; } }

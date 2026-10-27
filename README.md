@@ -57,6 +57,10 @@ Na škole ani v kanceláři Radar cizí zařízení nesonduje. Místo toho zvolt
 
 Stránka **Přesnost** ověřuje odhad metodou leave-one-session-out: každé dokončené měření se posoudí modelem, který ho při učení neviděl. Ukáže úspěšnost po místnostech a matici záměn. Aby šlo něco spočítat, potřebuje každý pokoj aspoň dvě dokončená měření pořízená v různou dobu. Jinak Radar místo čísel napíše, že data nestačí.
 
+## Záložka Mapa sítě
+
+Radiální přehled: uprostřed server (tento počítač), úhel určuje zóna a vzdálenost od středu relativní blízkost 0–100 (nejsou to metry). Zařízení bez měření leží na okraji. Na cizí síti (`own_device`) mapa upozorní, že se lokalizuje jen tento počítač.
+
 ## Záložka Dosah
 
 Ukazuje okruh každého zařízení zvlášť — prstenec s hodnotou blízkosti, z čeho je

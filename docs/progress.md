@@ -8,6 +8,7 @@ Append-only deník velkých kroků. Aktuální stav viz `docs/ROADMAP.md`.
 |---|---|---|
 | 2026-10-27 | bidnej / `bidnej/eduroam-wifi-scan` | Vlastní Wi-Fi příznaky pro cizí sítě (eduroam), `wifi_scan_v1` |
 | 2026-10-27 | bidnej / `bidnej/eduroam-wifi-scan` | Fáze 2: sloučení zařízení a „Jsem tady“ |
+| 2026-10-27 | bidnej / `bidnej/eduroam-wifi-scan` | Registr adaptérů routerů a stránka „Mapa sítě“ |
 
 ## 2026-10-27 — bidnej: Radar na eduroamu (`own_device`)
 
@@ -38,3 +39,18 @@ Append-only deník velkých kroků. Aktuální stav viz `docs/ROADMAP.md`.
 **Ověření.** Backend testy (sloučení 4, potvrzení 4, migrace) a frontend 32 testů zelené, ESLint a `tsc -b` bez chyb.
 
 **Další krok.** Registr adaptérů routerů, stránka „Mapa sítě“, vzhled.
+
+## 2026-10-27 — bidnej: registr adaptérů routerů a Mapa sítě
+
+**Proč.** Server a ostatní zařízení chtěl Tomáš vidět na jednom místě jako dashboard. Další router má být nový soubor, ne přepis.
+
+**Co přistálo.**
+- `collector-extension/parsers/registry.js` + `<router>.js`, obecný záložní parser (commit `9e9a51c`).
+- Stránka „Mapa sítě“ (`frontend/src/features/network/`): radiální mapa, uprostřed server, úhel = zóna, vzdálenost od středu = relativní blízkost 0–100. Nikdy metry. Zařízení bez měření leží na vnějším okraji, aby „neznámé“ nevypadalo jako „blízko“. Klik nebo Enter na uzlu ukáže IP, blízkost a poslední kontakt; neaktivní zařízení je čárkované.
+- Na rozsahu `own_device` stránka upozorní, že se lokalizuje jen tento počítač.
+- Náhled `?preview=ui&scope=own_device` ukáže i tuto variantu.
+
+**Ověření.** Backend zelený, frontend 35 testů, `tsc -b` a ESLint čisté. V prohlížeči zkontrolováno na desktopu i mobilu (375 px). Review našlo dlouhé popisky, které přetékají na sousední uzly; zkráceno na 14 znaků (celý název zůstává v `aria-label` a detailu).
+
+**Co není hotové.** Živé BSSID/RSSI na stránce Dosah; Fáze 3 (druhý uzel, ověření na škole) čeká na Tomáše.
+

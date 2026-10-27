@@ -71,6 +71,18 @@ export function RangeIcon(props: IconProps) {
   );
 }
 
+export function MapIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.7" opacity=".5" />
+      <circle cx="12" cy="12" r="2" fill="currentColor" />
+      <circle cx="17" cy="8" r="1.3" fill="currentColor" />
+      <circle cx="7" cy="16" r="1.3" fill="currentColor" />
+      <path d="M12 12l5-4M12 12l-5 4" stroke="currentColor" strokeLinecap="round" strokeWidth="1.4" />
+    </IconBase>
+  );
+}
+
 export function RefreshIcon(props: IconProps) {
   return (
     <IconBase {...props}>

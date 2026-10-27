@@ -12,6 +12,7 @@ import { GuidePage } from "../features/guide/GuidePage";
 import { HistoryPage } from "../features/history/HistoryPage";
 import { OverviewPage } from "../features/overview/OverviewPage";
 import { RangePage } from "../features/range/RangePage";
+import { NetworkMapPage } from "../features/network/NetworkMapPage";
 import { SourcePage } from "../features/source/SourcePage";
 import { ZonesPage } from "../features/zones/ZonesPage";
 import { useApiResource } from "../hooks/useApiResource";
@@ -200,6 +201,14 @@ function AuthenticatedApp({
           devices={devices}
           onOpenSource={() => navigate("source")}
           csrfToken={session.csrf_token}
+        />
+      )}
+      {activePage === "map" && (
+        <NetworkMapPage
+          devices={devices}
+          locations={locations}
+          zones={zones}
+          activeNetwork={activeNetwork}
         />
       )}
       {activePage === "range" && (

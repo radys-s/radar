@@ -18,6 +18,7 @@ import { GuidePage } from "../features/guide/GuidePage";
 import { HistoryPage } from "../features/history/HistoryPage";
 import { OverviewPage } from "../features/overview/OverviewPage";
 import { RangePage } from "../features/range/RangePage";
+import { NetworkMapPage } from "../features/network/NetworkMapPage";
 import { SourcePage } from "../features/source/SourcePage";
 import { pageVariants, staticVariants } from "../motion/tokens";
 import { useStaticMotion } from "../motion/useStaticMotion";
@@ -141,7 +142,8 @@ const activeNetwork: ActiveNetworkV1 = {
   network: netParam === "unknown" ? null : {
     schema_version: "1.0", id: "n1", name: netParam === "untrusted" ? "Síť 10.90.0.1" : "Doma",
     gateway_mac: "5c:8a:38:b3:46:a6", gateway_ip: "10.90.0.1",
-    trusted: netParam !== "untrusted", scope: "lan", first_seen_at: iso(1000), last_seen_at: iso(1),
+    trusted: netParam !== "untrusted",
+    scope: new URLSearchParams(window.location.search).get("scope") === "own_device" ? "own_device" : "lan", first_seen_at: iso(1000), last_seen_at: iso(1),
   },
 };
 
@@ -181,6 +183,14 @@ export function PreviewApp() {
           )}
           {activePage === "devices" && (
             <DevicesPage devices={ready(devices)} onOpenSource={() => setActivePage("source")} />
+          )}
+          {activePage === "map" && (
+            <NetworkMapPage
+              devices={ready(devices)}
+              locations={ready(locations)}
+              zones={ready(zones)}
+              activeNetwork={ready(activeNetwork)}
+            />
           )}
           {activePage === "range" && (
             <RangePage
