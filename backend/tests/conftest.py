@@ -9,8 +9,12 @@ from app.db.models import Network
 from app.main import create_app
 
 
-@pytest_asyncio.fixture
-async def test_app(tmp_path):
+async def build_test_app(tmp_path, **overrides):
+    """Create an app on a throwaway database.
+
+    ``overrides`` are passed to Settings; tests that need a non-default setting
+    (for example the cookie flags) can pass it explicitly.
+    """
     database_path = (tmp_path / "test.db").as_posix()
     settings = Settings(
         database_url=f"sqlite+aiosqlite:///{database_path}",
@@ -20,6 +24,7 @@ async def test_app(tmp_path):
         network_detection_enabled=False,
         probe_discovery_enabled=False,
         frontend_dist_dir=tmp_path / "no-dist",
+        **overrides,
     )
     app = create_app(settings=settings)
     async with app.state.database_engine.begin() as connection:
@@ -39,9 +44,16 @@ async def test_app(tmp_path):
     app.state.active_network.network_id = network.id
     app.state.active_network.trusted = True
     app.state.test_network_id = network.id
+    return app
 
+
+@pytest_asyncio.fixture
+async def test_app(tmp_path):
+    # The ASGI test client talks plain http, and httpx refuses to send a Secure
+    # cookie back over http, so the shared fixtures opt out explicitly. The
+    # secure default itself is asserted in test_auth.py.
+    app = await build_test_app(tmp_path, auth_cookie_secure=False)
     yield app
-
     await app.state.database_engine.dispose()
 
 

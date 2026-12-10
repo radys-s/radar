@@ -3,9 +3,12 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 
+from app.core.config import Settings
 from app.db.models import AccessInvite
+from conftest import build_test_app
 
 
 @pytest.mark.asyncio
@@ -217,3 +220,42 @@ async def test_expired_invite_is_not_accepted(
         },
     )
     assert accepted.status_code == 404
+
+
+def test_auth_cookie_secure_defaults_to_true(monkeypatch) -> None:
+    monkeypatch.delenv("WIFI_AUTH_COOKIE_SECURE", raising=False)
+    assert Settings().auth_cookie_secure is True
+
+    # Plain-HTTP deployments (LAN address instead of localhost) opt out
+    # explicitly; local http on 127.0.0.1 does not need this.
+    monkeypatch.setenv("WIFI_AUTH_COOKIE_SECURE", "false")
+    assert Settings().auth_cookie_secure is False
+
+
+@pytest.mark.asyncio
+async def test_login_sets_secure_session_cookie(tmp_path) -> None:
+    # Built from default settings, so auth_cookie_secure comes from the default.
+    app = await build_test_app(tmp_path)
+    assert app.state.settings.auth_cookie_secure is True
+
+    transport = ASGITransport(app=app, client=("127.0.0.1", 45002))
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        created = await client.post(
+            "/api/v1/auth/bootstrap",
+            json={
+                "username": "admin",
+                "display_name": "Secure Admin",
+                "password": "secure-cookie-password",
+            },
+        )
+        assert created.status_code == 201
+        assert "Secure" in created.headers["set-cookie"]
+
+        login = await client.post(
+            "/api/v1/auth/login",
+            json={"username": "admin", "password": "secure-cookie-password"},
+        )
+        assert login.status_code == 200
+        assert "Secure" in login.headers["set-cookie"]
+
+    await app.state.database_engine.dispose()

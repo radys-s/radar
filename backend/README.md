@@ -25,8 +25,18 @@ V aplikaci není univerzální výchozí heslo a bootstrap se po vytvoření prv
 účtu uzamkne.
 
 Hesla jsou v SQLite uložena pouze jako scrypt hash. Přihlášení používá
-`HttpOnly`, `SameSite=Strict` session cookie a změnové operace vyžadují
+`HttpOnly`, `Secure`, `SameSite=Strict` session cookie a změnové operace vyžadují
 `X-CSRF-Token` vrácený z loginu nebo `GET /api/v1/auth/me`.
+
+Příznak `Secure` je ve výchozím stavu zapnutý (`WIFI_AUTH_COOKIE_SECURE=true`),
+aby session cookie necestovalo po obyčejném HTTP. Prohlížeče `Secure` cookie na
+`http://127.0.0.1` a `http://localhost` přijmou, takže lokální vývoj přes HTTP
+funguje bez dalšího nastavení. Teprve když backend nasadíte přes jinou adresu po
+obyčejném HTTP, vypněte ho výslovně před spuštěním:
+
+```powershell
+$env:WIFI_AUTH_COOKIE_SECURE = "false"
+```
 
 Nový uživatel odešle jméno a důvod přes `POST /api/v1/access-requests` a
 uschová si náhodný `status_code`. Admin požadavek lokálně schválí nebo
