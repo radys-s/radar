@@ -26,7 +26,11 @@ class Settings(BaseSettings):
     localization_window_seconds: int = 120
     auth_session_hours: int = 12
     auth_invite_hours: int = 72
-    auth_cookie_secure: bool = False
+    # Secure by default: the session cookie must not travel over plain HTTP.
+    # Browsers accept Secure cookies on http://127.0.0.1 and http://localhost,
+    # so local development keeps working. Serving the app over plain HTTP on
+    # another host needs an explicit WIFI_AUTH_COOKIE_SECURE=false override.
+    auth_cookie_secure: bool = True
     auth_cookie_name: str = "radar_session"
     # Active probing. Pinging a device both keeps its negotiated rate fresh and
     # yields latency, jitter and loss as independent localization features.
