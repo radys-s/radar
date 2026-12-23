@@ -177,3 +177,7 @@ scripts/             spuštění, zastavení a build Radar.exe
 ```
 
 Databáze je ve výchozím stavu `backend/wifi_localizer.db` a není verzovaná v Gitu.
+
+## Licence
+
+[MIT](LICENSE)
